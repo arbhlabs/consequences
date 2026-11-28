@@ -35,7 +35,7 @@ python addons/brain/app/consequences_brain.py
 Check what you have:
 
 ```
-python addons/brain/app/consequences_brain.py --version     # prints 1.8.0
+python addons/brain/app/consequences_brain.py --version     # prints 1.8.1
 python addons/brain/app/consequences_brain.py --selftest    # loads your ledger, prints a summary, never opens a window
 ```
 
@@ -197,6 +197,7 @@ There is also a headless UI gate. It drives the page in a hidden browser and nev
 pip install playwright
 python -m playwright install chromium
 python addons/brain/tests/ui_gate.py
+python addons/brain/tests/cost_guard.py                   # headless: the window stays cheap to keep open
 ```
 
 `installer/build.ps1` rebuilds `ConsequencesSetup.exe` and self-tests the packaged app before wrapping it.

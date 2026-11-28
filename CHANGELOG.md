@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.8.1
+
+- **The window costs about half as much.** Measured on one PC (975x1040 window, integrated GPU, 30 fps before and after): CPU for the whole process tree 74% -> about 31% of one core, GPU 17% -> 9%. Your numbers depend on window size and graphics hardware.
+- The nebula sky is computed once instead of for every pixel on every frame.
+- The panels no longer blur the moving scene behind them; their tint is a little denser instead. This is the one visible change.
+- Between ambient frames the page sleeps instead of waking on every screen refresh.
+- An update that changes nothing on the map no longer rebuilds it or briefly doubles its frame rate.
+- New checks: `addons/brain/tests/test_cost.py` (runs with the unit tests) and `cost_guard.py` (headless behaviour check).
+
 ## 1.8.0
 
 - **Referee (rules only, no AI).** Each points ask gets a verdict built from that session's own transcript: tests run and passed, commits, screen and device checks, steps handed back to the owner, and the owner's tone, compared with past awards. The card lists the evidence. It runs in its own idle process every two minutes and never blocks the window.

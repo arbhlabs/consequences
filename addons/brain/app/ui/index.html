@@ -11,7 +11,7 @@
   --bg:#182d42; /* = the rendered scene background (0x02060c through the composer), so the first paint never jumps */
   --ink:#d8f6ff;--ink-2:#8fb3c4;--ink-3:#6d8ea2;
   --holo:#5fe3ff;--holo-2:#2aa8d8;
-  --glass:rgba(6,22,34,.58);--glass-2:rgba(10,34,50,.72);
+  --glass:rgba(6,22,34,.72);--glass-2:rgba(10,34,50,.72);
   --line:rgba(95,227,255,.22);--line-2:rgba(95,227,255,.45);
   --pos:#ffc14d;--neg:#ff5d73;--ok:#5dffb0;--g:#4fe08a;--y:#ffe14d;--o:#ff9f43;
   --r:14px;
@@ -55,7 +55,6 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--holo);outline-o
 #app{position:fixed;inset:0;z-index:3;display:grid;grid-template-rows:58px minmax(0,1fr);pointer-events:none}
 .glass,.panel{pointer-events:auto;position:relative;min-width:0;min-height:0;overflow:hidden;
   background:var(--glass);border:1px solid var(--line);border-radius:var(--r);
-  -webkit-backdrop-filter:blur(12px) saturate(140%);backdrop-filter:blur(12px) saturate(140%);
   box-shadow:0 10px 34px rgba(0,0,0,.35),inset 0 1px 0 rgba(95,227,255,.08)}
 .topbar{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:0 16px;
   background:linear-gradient(180deg,rgba(2,6,12,.72),rgba(2,6,12,0));border:0;border-radius:0;box-shadow:none;
@@ -113,8 +112,8 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--holo);outline-o
 .rows.dense .row .work .task,.rows.compact .row .work .task{display:none}
 .row.working{border-color:rgba(93,255,176,.35);background:rgba(93,255,176,.06)}
 /* the pulse is driven from the 3D frame (window.__cbBeat): an infinite CSS animation here forced 60 fps compositing of
-   the blurred glass panels and was most of the window's idle cost */
-.beat{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);vertical-align:1px}
+   the glass panels and was most of the window's idle cost. will-change keeps each step off the panel's own paint */
+.beat{will-change:transform,opacity;display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;background:var(--ok);box-shadow:0 0 8px var(--ok);vertical-align:1px}
 .work-pill{display:flex;align-items:center;gap:7px;height:32px;padding:0 13px;border-radius:16px;white-space:nowrap;background:rgba(8,40,30,.62);border:1px solid rgba(93,255,176,.4);color:#c9ffe6;font:600 11px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .ask-pill{display:flex;align-items:center;gap:7px;height:32px;padding:0 13px;border-radius:16px;white-space:nowrap;cursor:pointer;
   background:rgba(60,44,8,.62);border:1px solid rgba(255,193,77,.5);color:#ffe4ad;font:600 11px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase}
@@ -320,7 +319,7 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--holo);outline-o
   .free{grid-column:1 !important;grid-row:1 !important}
   .mtabs{display:flex;gap:4px;grid-column:1;grid-row:2;pointer-events:auto}
   .mtabs button{flex:1 1 0;height:28px;border-radius:14px;border:1px solid var(--line);background:var(--glass);color:var(--ink-2);
-    font:600 10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px)}
+    font:600 10.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
   .mtabs button.on{border-color:var(--line-2);color:var(--holo);background:rgba(95,227,255,.12)}
   .mtabs button i{font-style:normal;color:var(--pos);margin-left:4px}
   .leaderboard,.rail{grid-column:1 !important;grid-row:3 !important}
@@ -1215,7 +1214,7 @@ window.__demoSelect=select;window.__test=window.__cbTest;
 if(api()&&api().data)load();else window.addEventListener('pywebviewready',load);
 })();
 </script>
-<script type="module" src="scene.js?v=refit-1"></script>
+<script type="module" src="scene.js?v=lowcompute-1"></script>
 <script>
 /* self-heal: if the 3D module did not load (a refused request, a driver hiccup), retry twice, then say so plainly */
 (function(){var tries=0;function check(){if(window.CBScene)return;tries++;

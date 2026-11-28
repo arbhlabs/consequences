@@ -9,6 +9,8 @@
 // 60 fps while something moves (input, camera spring, new data); otherwise a steady ambient drift at AMBIENT_FPS,
 // paced on the display refresh (every 2nd vsync at 60 Hz) so it glides instead of stepping.
 // Minimised / hidden / occluded (document.hidden) -> fully stopped; a data change then renders one snapped frame.
+// Compute budget (proof/cost_guard.py): the sky is baked once, ambient frames sleep on a timer between draws, labels
+// are laid out every 2nd ambient frame, and a push that changes nothing on the map does not rebuild or speed up.
 import * as THREE from "./vendor/three-0.170.0/three.module.min.js";
 import { OrbitControls } from "./vendor/three-0.170.0/OrbitControls.js";
 import { EffectComposer } from "./vendor/three-0.170.0/EffectComposer.js";
@@ -181,7 +183,7 @@ const dustMat = new THREE.ShaderMaterial({
 });
 
 // faint nebula sky: view-direction fbm, kept far below the bloom threshold so it only adds depth
-const skyMat = new THREE.ShaderMaterial({
+const skyBakeMat = new THREE.ShaderMaterial({
   uniforms: {},
   vertexShader: /* glsl */ `varying vec3 vD; void main() { vD = normalize(position); vec4 p = projectionMatrix * modelViewMatrix * vec4(position, 1.0); gl_Position = p.xyww; }`,
   fragmentShader: /* glsl */ `
@@ -199,8 +201,24 @@ const skyMat = new THREE.ShaderMaterial({
       vec3 col = vec3(0.004, 0.020, 0.034) * c1 * (0.6 + band) + vec3(0.016, 0.006, 0.030) * c2 * (0.5 + 0.5 * band);
       gl_FragColor = vec4(col, 1.0);
     }`,
+  side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
+});
+// the nebula depends only on the view direction, so it is computed once and sampled afterwards
+const skyRT = new THREE.WebGLCubeRenderTarget(512, { type: THREE.HalfFloatType, depthBuffer: false, generateMipmaps: false });
+function bakeSky() {
+  if (LAB.nosky) return;
+  const bakeScene = new THREE.Scene(), ball = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), skyBakeMat);
+  bakeScene.add(ball);
+  new THREE.CubeCamera(1, 1000, skyRT).update(renderer, bakeScene);
+  ball.geometry.dispose();
+}
+const skyMat = new THREE.ShaderMaterial({
+  uniforms: { uSky: { value: skyRT.texture } },
+  vertexShader: skyBakeMat.vertexShader,
+  fragmentShader: /* glsl */ `uniform samplerCube uSky; varying vec3 vD; void main() { gl_FragColor = vec4(textureCube(uSky, normalize(vD)).rgb, 1.0); }`,
   side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false, transparent: true, blending: THREE.AdditiveBlending,
 });
+bakeSky();
 const sky = new THREE.Mesh(new THREE.SphereGeometry(10000, 48, 24), skyMat);
 sky.renderOrder = -1;
 sky.frustumCulled = false;
@@ -281,6 +299,14 @@ function layoutAgents(agents) {
 // ---------------------------------------------------------------- data -> scene
 function setData(model) {
   S.model = model;
+  const sig = JSON.stringify([model.agents, model.events, model.splits, model.working, model.asking, model.workCount]);
+  if (sig === S.sig && (model.selected === undefined || (model.selected || null) === S.selected)) {
+    for (const n of S.nodes) if (n.kind === 1) n.task = (model.tasks || {})[n.id] || "";
+    S.skipped = (S.skipped || 0) + 1;
+    schedule();
+    return;
+  }
+  S.sig = sig;
   const t = nowS();
   const working = new Set(model.working || []);
   const asking = new Set(model.asking || []);
@@ -771,10 +797,10 @@ function writeLabels() {
 }
 
 // ---------------------------------------------------------------- render loop + scheduler
-let rafId = 0, activeUntil = 0, lastT = 0, lastDraw = 0, renders = 0, fpsT = 0, fpsN = 0, lowW = 0, highW = 0;
+let rafId = 0, timerId = 0, activeUntil = 0, lastT = 0, lastDraw = 0, renders = 0, fpsT = 0, fpsN = 0, lowW = 0, highW = 0;
 let visible = !document.hidden, lost = false, lastMode = "stopped";
 const stats = { renders: 0, mode: "stopped", fps: 0, frameMs: 0 };
-const running = () => !!rafId;
+const running = () => !!(rafId || timerId);
 function canAnimate() { return visible && !document.hidden && !lost; }   // focus does not matter
 function kick(ms) {
   activeUntil = Math.max(activeUntil, performance.now() + (ms || 1200));
@@ -782,9 +808,15 @@ function kick(ms) {
 }
 function schedule() {
   if (!S.model || !canAnimate()) { stopLoop(); return; }
-  if (!rafId) rafId = requestAnimationFrame(tick);
+  if (rafId) return;
+  const now = performance.now();
+  // ambient: wake shortly before the next frame is due (the margin lets the following refresh take it)
+  const wait = now < activeUntil || S.busy || REDUCED ? 0 : lastDraw + 1000 / AMBIENT_FPS - now - 12;
+  if (wait > 4) { if (!timerId) timerId = setTimeout(() => { timerId = 0; if (canAnimate()) rafId = requestAnimationFrame(tick); }, wait); return; }
+  if (timerId) { clearTimeout(timerId); timerId = 0; }
+  rafId = requestAnimationFrame(tick);
 }
-function stopLoop() { if (rafId) cancelAnimationFrame(rafId); rafId = 0; lastMode = "stopped"; lastT = 0; }
+function stopLoop() { if (rafId) cancelAnimationFrame(rafId); clearTimeout(timerId); rafId = timerId = 0; lastMode = "stopped"; lastT = 0; }
 function tick() {
   rafId = 0;
   const now = performance.now();
@@ -794,12 +826,12 @@ function tick() {
   if (now - lastDraw >= (active ? 0 : 1000 / AMBIENT_FPS) - 4) {
     lastMode = mode; lastDraw = now;
     const f0 = performance.now();
-    frame(active);
+    frame(active, !active && (renders & 1) === 1);   // ambient drift is under half a pixel a frame: labels every 2nd one
     stats.frameMs = Math.round((stats.frameMs * 0.9 + (performance.now() - f0) * 0.1) * 100) / 100;
   }
   schedule();
 }
-function frame(isRaf) {
+function frame(isRaf, holdLabels) {
   const ts = performance.now(), t = ts / 1000;
   if (renders === 0 && S.bootT) {                // window was hidden at load: start the boot animation now
     const off = t - S.bootT; S.bootT = 0;
@@ -831,7 +863,7 @@ function frame(isRaf) {
   if (window.__cbBeat) window.__cbBeat(ts);       // the small "working" dots pulse on this frame: no extra compositor frames
   renders++;
   stats.renders = renders;
-  writeLabels();
+  if (!holdLabels) writeLabels();
   if (isRaf) {
     fpsN++;
     if (!fpsT) fpsT = ts;
@@ -917,7 +949,7 @@ document.addEventListener("visibilitychange", () => {
   kick(renders ? 600 : 3200);
 });
 canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; stopLoop(); }, false);
-canvas.addEventListener("webglcontextrestored", () => { lost = false; applySize(); renderOnce(true); kick(600); }, false);
+canvas.addEventListener("webglcontextrestored", () => { lost = false; bakeSky(); applySize(); renderOnce(true); kick(600); }, false);
 let resizeRaf = 0, refitT = 0;
 addEventListener("resize", () => {
   applySize();
@@ -952,7 +984,7 @@ window.CBScene = {
   setFocused() {},                                   // kept for older callers; focus no longer changes anything
   stats() {
     const gl = renderer.getContext(), ext = gl.getExtension("WEBGL_debug_renderer_info");
-    return { ok: true, renders, mode: lastMode, running: running(), fps: stats.fps, frameMs: stats.frameMs, tier, dpr: S.dpr, nodes: S.nodes.length,
+    return { ok: true, renders, mode: lastMode, running: running(), skipped: S.skipped || 0, fps: stats.fps, frameMs: stats.frameMs, tier, dpr: S.dpr, nodes: S.nodes.length,
              links: S.links.length, selected: S.selected, focusDist: Math.round(S.focusDist),
              target: controls.target.toArray().map(Math.round), camera: camera.position.toArray().map(Math.round),
              renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : "unknown" };

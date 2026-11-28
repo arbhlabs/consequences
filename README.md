@@ -148,6 +148,7 @@ Limits, plainly: the runner cannot inspect pixels or prove a screenshot was open
 bash tests/test-gate.sh                                   # ship gate (CI: ubuntu)
 python -m unittest discover -s addons/brain/tests -v      # Brain, gate, referee inputs, chat points (CI: windows)
 python addons/brain/tests/ui_gate.py                      # the real page in headless Chromium at 5 sizes
+python addons/brain/tests/cost_guard.py                   # headless: the window stays cheap to keep open
 ```
 
 ## More

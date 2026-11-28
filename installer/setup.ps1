@@ -9,7 +9,7 @@ param(
     [string]$ObsidianVault = '', [string]$Root = '', [string]$Payload = $PSScriptRoot
 )
 $ErrorActionPreference = 'Stop'
-$Version = '1.8.0'
+$Version = '1.8.1'
 
 # Where things go. -Root redirects everything (used by the automated test; nothing touches the real profile then).
 if ($Root) {
