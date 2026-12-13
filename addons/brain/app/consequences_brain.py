@@ -95,6 +95,9 @@ AGENT_PATTERNS = [
 ] + [(r.get("name"), r.get("match") or re.escape(r.get("name", ""))) for r in CFG.get("runners", [])
      if isinstance(r, dict) and r.get("name")] + [(r, re.escape(r)) for r in CFG.get("runners", []) if isinstance(r, str)]
 AGENT_RX = [(n, re.compile(p, re.I)) for n, p in AGENT_PATTERNS]
+# a model family followed by its version is its own runner: "Opus 4.8" and "Opus 5.5" are separate rows
+MODEL_FAMILIES = {"Opus", "Sonnet", "Haiku", "Fable", "GPT", "Gemini", "DeepSeek", "Grok", "Llama", "Qwen", "Mistral", "Kimi"}
+MODEL_VERSION = re.compile(r"^[\s-]+v?(\d+(?:[.-]\d{1,2})?)(?!\w)")
 
 
 def canon_agent(s, strict_unknown=False):
@@ -108,7 +111,11 @@ def canon_agent(s, strict_unknown=False):
     for name, rx in AGENT_RX:
         m = rx.search(s)
         if m and (best is None or m.start() < best[0]):
-            best = (m.start(), name)
+            label = name
+            v = MODEL_VERSION.match(s[m.end():]) if name in MODEL_FAMILIES else None
+            if v:
+                label = "%s %s" % (name, v.group(1).replace("-", "."))
+            best = (m.start(), label)
     if best:
         return best[1]
     if strict_unknown:

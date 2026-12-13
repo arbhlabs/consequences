@@ -48,11 +48,11 @@ class Ledger(unittest.TestCase):
     def test_1_reads_the_points_addon_ledger(self):
         g = self.graph()
         self.assertTrue(cb.LEDGER_IS_JSONL)
-        self.assertEqual(g["totals"]["Opus"], 10)
+        self.assertEqual(g["totals"]["Opus 4.6"], 10)
         self.assertEqual(g["totals"]["Codex"], -3)
         self.assertEqual(g["totals"]["Riley"], 5)
         runners = sorted(n["label"] for n in g["nodes"] if n["type"] == "agent")
-        self.assertEqual(runners, ["Codex", "Opus", "Riley"], "the UNATTRIBUTED pool is not a runner")
+        self.assertEqual(runners, ["Codex", "Opus 4.6", "Riley"], "the UNATTRIBUTED pool is not a runner")
         self.assertEqual(g["pools"], {"UNATTRIBUTED": 7})
 
     def test_2_award_appends_an_addon_event(self):

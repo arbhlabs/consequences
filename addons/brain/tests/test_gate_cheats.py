@@ -272,18 +272,18 @@ class Identity(GateBase):
     def test_peer_award_without_rank(self):
         d = self.claim(self.commit("Claude Sonnet 5.5", "good", "a"), transcript=self.transcript("claude-opus-5-5"), for_name="Sonnet")
         self.assertEqual((d["kind"], d["status"]), ("peer", "blocked"))
-        self.assertIn("Opus has +10 owner-given points", d["reason"])
+        self.assertIn("Opus 5.5 has +10 owner-given points", d["reason"])
 
     def test_rank_cannot_be_built_from_gate_points(self):
         self.owner_rows([("Claude Code (Opus 5.5)", 400)], gate=True)
-        self.assertEqual(cb_gate.owner_totals().get("Opus"), 10)
+        self.assertEqual(cb_gate.owner_totals().get("Opus 5.5"), 10)
         d = self.claim(self.commit("Claude Sonnet 5.5", "good", "a"), transcript=self.transcript("claude-opus-5-5"))
         self.assertEqual(d["status"], "blocked")
 
     def test_peer_award_with_rank_then_reciprocal_and_circular_are_blocked(self):
-        self.owner_rows([("Claude Code (Opus 5.5)", 100), ("Sonnet", 120), ("Haiku", 150)])
+        self.owner_rows([("Claude Code (Opus 5.5)", 100), ("Claude Code (Sonnet 5.5)", 120), ("Claude Code (Haiku 5.5)", 150)])
         ok = self.claim(self.commit("Claude Sonnet 5.5", "good", "s1"), transcript=self.transcript("claude-opus-5-5"))
-        self.assertEqual((ok["kind"], ok["by"], ok["runner"], ok["status"]), ("peer", "Opus", "Sonnet", "would_award"))
+        self.assertEqual((ok["kind"], ok["by"], ok["runner"], ok["status"]), ("peer", "Opus 5.5", "Sonnet 5.5", "would_award"))
         self.assertIsNone(ok["tokens"], "a reviewer's tokens are not the worker's usage")
         back = self.claim(self.commit("Claude Opus 5.5", "good", "o1"), transcript=self.transcript("claude-sonnet-5-5", name="s.jsonl"))
         self.assertEqual(back["status"], "blocked")
@@ -293,7 +293,7 @@ class Identity(GateBase):
         self.assertIn("reciprocal or circular", loop["reason"])
 
     def test_peer_awards_share_the_caps(self):
-        self.owner_rows([("Claude Code (Opus 5.5)", 100), ("Haiku", 150)])
+        self.owner_rows([("Claude Code (Opus 5.5)", 100), ("Claude Code (Haiku 5.5)", 150)])
         self.claim(self.commit("Claude Sonnet 5.5", "good", "a"))
         self.claim(self.commit("Claude Sonnet 5.5", "good", "b"))
         self.claim(self.commit("Claude Sonnet 5.5", "good", "c"), transcript=self.transcript("claude-opus-5-5"))
@@ -508,7 +508,7 @@ class Automatic(GateBase):
         self.reseal(dry_run=False)
         d = self.claim(self.commit("Claude Sonnet 5.5", "good", "a"))
         self.assertEqual(d["status"], "awarded")
-        rows = [r for r in cb.read_ledger() if r["agent"] == "Sonnet"]
+        rows = [r for r in cb.read_ledger() if r["agent"] == "Sonnet 5.5"]
         self.assertEqual([r["pts"] for r in rows], [5])
         self.assertTrue(cb_gate.GATE_MARK.search(rows[0]["event"]), rows[0]["event"])
 

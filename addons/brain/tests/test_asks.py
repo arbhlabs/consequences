@@ -165,7 +165,7 @@ class GraphAsks(AsksBase):
         asks = self.graph()["asks"]
         self.assertEqual(len(asks), 1)
         a = asks[0]
-        self.assertEqual(a["agent"], "Opus")
+        self.assertEqual(a["agent"], "Opus 4.6")
         self.assertEqual(a["via"], "Claude Code (Opus 4.6)")
         self.assertEqual(a["project"], "demo-app")
         self.assertEqual(a["task"], "ship the login")
