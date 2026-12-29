@@ -1,5 +1,5 @@
 // Consequences Brain: 3D "brain in space" score map.
-// Rendering pipeline ported from an earlier in-house brain view (three.js r170):
+// Rendering pipeline ported from an earlier brain view (three.js r170):
 // same point-sprite node shader (core + gaussian glow + hologram rings on hubs), additive link shader with energy
 // flow, dust field, exp2 fog, UnrealBloom (0.6, 0.5, 0.32) + OutputPass, gimbal rings around the focus.
 // Mapping: core = the Consequences ledger, hubs = agents (size = |net score|, warm = positive, red = negative),
@@ -22,9 +22,9 @@ const QS = new URLSearchParams(location.search);
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const AMBIENT_FPS = Number(QS.get("fps")) || 30; // drift + working pulse whenever visible
 const LAB = { nosky: QS.has("nosky"), nobloom: QS.has("nobloom") };   // cost experiments only (never set by the app)
-const BG = 0x02060c; // the clear colour; through this composer it renders as navy (~22,42,61), measured
+const BG = 0x030304; // the clear colour (dark slate); --bg in index.html is its measured render through the composer
 // the four-step scale, same hex values as index.html: green, yellow, orange, red (best to worst)
-const COL = { green: "#4fe08a", yellow: "#ffe14d", orange: "#ff9f43", red: "#ff5d73", zero: "#8aa0b6", core: "#cff6ff", holo: "#5fe3ff" };
+const COL = { green: "#30d158", yellow: "#f5d04a", orange: "#ff9f0a", red: "#ff453a", zero: "#8b8b94", core: "#fff1dc", holo: "#f6ad55" };
 const GOLDEN = Math.PI * (3 - Math.sqrt(5));
 
 const $ = (id) => document.getElementById(id);
@@ -118,7 +118,7 @@ const nodeMat = new THREE.ShaderMaterial({
         float head = fract((a2 / 6.28318) - uTime * 0.45);
         float comet = smoothstep(0.05, 0.0, abs(r - 0.93)) * pow(head, 6.0) * 2.2;
         float halo = exp(-pow((r - 0.74) * 7.0, 2.0)) * (0.35 + 0.3 * sin(uTime * 3.2));
-        col += vec3(0.75, 1.0, 0.9) * comet + mix(vC, vec3(0.6, 1.0, 0.85), 0.45) * halo;
+        col += vec3(1.0, 0.86, 0.6) * comet + mix(vC, vec3(1.0, 0.8, 0.48), 0.45) * halo;
       }
       if (vAsk > 0.5) {                      // finished, waiting for points: slow golden double ring
         float br = 0.5 + 0.5 * sin(uTime * 1.6);
@@ -128,7 +128,7 @@ const nodeMat = new THREE.ShaderMaterial({
         float fade = 1.0 - clamp(vAge / 6.0, 0.0, 1.0);
         float rp = fract(uTime * 0.55 + vSeed);
         float rr = 0.25 + rp * 0.72;
-        col += vec3(0.7, 1.0, 0.85) * smoothstep(0.07, 0.0, abs(r - rr)) * (1.0 - rp) * 1.6 * fade;
+        col += vec3(1.0, 0.8, 0.48) * smoothstep(0.07, 0.0, abs(r - rr)) * (1.0 - rp) * 1.6 * fade;
         col += vec3(1.0) * core * 2.5 * exp(-max(vAge, 0.0) / 2.5);
       }
       gl_FragColor = vec4(col * clamp(vA, 0.0, 1.6), 1.0);
@@ -178,7 +178,7 @@ const dustMat = new THREE.ShaderMaterial({
   fragmentShader: /* glsl */ `
     varying float vA; varying float vB;
     void main() { float r = length(gl_PointCoord * 2.0 - 1.0); if (r > 1.0) discard;
-      gl_FragColor = vec4(vec3(0.45, 0.8, 1.0) * vA * mix(1.0 - r, exp(-r * r * 2.5) * 0.6, vB), 1.0); }`,
+      gl_FragColor = vec4(vec3(1.0, 0.86, 0.68) * vA * mix(1.0 - r, exp(-r * r * 2.5) * 0.6, vB), 1.0); }`,
   transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
 });
 
@@ -198,7 +198,7 @@ const skyBakeMat = new THREE.ShaderMaterial({
       float c1 = smoothstep(0.45, 0.95, fbm(d * 2.2 + vec3(3.1, 0.0, 1.7)));
       float c2 = smoothstep(0.50, 1.00, fbm(d * 3.1 + vec3(-5.0, 2.0, 0.4)));
       float band = exp(-pow(d.y * 2.2 + 0.25 * sin(d.x * 3.0), 2.0));
-      vec3 col = vec3(0.004, 0.020, 0.034) * c1 * (0.6 + band) + vec3(0.016, 0.006, 0.030) * c2 * (0.5 + 0.5 * band);
+      vec3 col = vec3(0.030, 0.018, 0.008) * c1 * (0.6 + band) + vec3(0.014, 0.012, 0.012) * c2 * (0.5 + 0.5 * band);
       gl_FragColor = vec4(col, 1.0);
     }`,
   side: THREE.BackSide, depthWrite: false, depthTest: false, fog: false,
@@ -258,7 +258,7 @@ const ringGroup = new THREE.Group();
     if (dashed) l.computeLineDistances();
     return l;
   };
-  const a = mk(1, 0x5fe3ff, true), b = mk(1.0, 0x5fe3ff, false), c = mk(0.72, 0xb78bff, true);
+  const a = mk(1, 0xf6ad55, true), b = mk(1.0, 0xf6ad55, false), c = mk(0.72, 0xff9f0a, true);
   b.rotation.x = Math.PI / 2; c.rotation.y = Math.PI / 2;
   ringGroup.add(a, b, c);
   ringGroup.visible = false;
@@ -302,6 +302,7 @@ function setData(model) {
   const sig = JSON.stringify([model.agents, model.events, model.splits, model.working, model.asking, model.workCount]);
   if (sig === S.sig && (model.selected === undefined || (model.selected || null) === S.selected)) {
     for (const n of S.nodes) if (n.kind === 1) n.task = (model.tasks || {})[n.id] || "";
+    soloCard();
     S.skipped = (S.skipped || 0) + 1;
     schedule();
     return;
@@ -311,6 +312,7 @@ function setData(model) {
   const working = new Set(model.working || []);
   const asking = new Set(model.asking || []);
   S.anyWorking = working.size > 0;
+  S.multi = working.size > 1;
   const old = S.byId;
   const agents = model.agents.slice().sort((a, b) => (Number(b.val) || 0) - (Number(a.val) || 0) || String(a.label).localeCompare(b.label));
   const pos = layoutAgents(agents);
@@ -368,6 +370,7 @@ function setData(model) {
   buildGeometry();
   if (S.first) { S.first = false; S.bootT = t; frameOverview(true); }
   if (model.selected !== undefined) applySelection(model.selected, false);
+  followSolo(working);
   kick(first ? 3200 : S.nodes.some((n) => n.delta && t - n.changed < 0.1) ? 3600 : 2400);
   if (!running()) renderOnce(true); // stopped (unfocused/hidden/idle): show the new data in one snapped frame
 }
@@ -385,7 +388,7 @@ fxGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(FX_N *
 fxGeo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(FX_N * FX_MAX * 3), 3).setUsage(THREE.DynamicDrawUsage));
 const fxPts = new THREE.Points(fxGeo, new THREE.PointsMaterial({ size: 24, map: diamondTexture(), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, depthTest: false }));
 fxPts.frustumCulled = false; fxPts.renderOrder = 3; scene.add(fxPts);
-const FX_GOLD = ["#ffc14d", "#ffe39a", "#bdf3ff", "#ffffff"];
+const FX_GOLD = ["#ffc14d", "#ffe39a", "#fff1d6", "#ffffff"];
 function writeEffects(t) {
   if (!nodePts) return;
   const pos = fxGeo.attributes.position.array, col = fxGeo.attributes.color.array, nc = nodePts.geometry.attributes.color;
@@ -495,7 +498,7 @@ function writeScene(t, dt) {
   for (const n of S.nodes) {
     if (n.kind > 0) { n.x = n.px.x; n.y = n.py.x; n.z = n.pz.x; }
     else {
-      const a = n.agent, R = shellRadius(a, n.shell), th = n.phase + t * n.speed * (REDUCED ? 0 : 1);
+      const a = n.agent, R = shellRadius(a, n.shell), th = n.phase + (S.orbitT || 0) * n.speed;
       const c = Math.cos(th) * R, s = Math.sin(th) * R;
       n.x = a.px.x + n.orb.U.x * c + n.orb.V.x * s; n.y = a.py.x + n.orb.U.y * c + n.orb.V.y * s; n.z = a.pz.x + n.orb.U.z * c + n.orb.V.z * s;
     }
@@ -522,7 +525,6 @@ function writeScene(t, dt) {
     let fl = 0;
     if (k === 0) {
       if (t - b.changed < 6 && t - b.changed >= 0) fl = (b.delta || 0) < 0 ? -2.6 : 2.6;
-      else if (b.work) fl = 1;
     } else if (k === 1 && b.fresh && t - b.spawn < 8 && t - b.spawn >= 0) fl = 2;
     lf[i * 2] = lf[i * 2 + 1] = fl;
   });
@@ -567,7 +569,7 @@ function writeScene(t, dt) {
       let f = (t * (burst ? 0.9 : 0.32) + r / (burst ? 6 : 3) + hash("w" + b.id)) % 1;
       if (burst && (b.delta || 0) < 0) f = 1 - f;   // a loss drains outward
       pp[w * 3] = a.x + (b.x - a.x) * f; pp[w * 3 + 1] = a.y + (b.y - a.y) * f; pp[w * 3 + 2] = a.z + (b.z - a.z) * f;
-      tmpC.set(burst ? b.color : "#7dffc8"); pc[w * 3] = tmpC.r; pc[w * 3 + 1] = tmpC.g; pc[w * 3 + 2] = tmpC.b;
+      tmpC.set(burst ? b.color : "#ffc46b"); pc[w * 3] = tmpC.r; pc[w * 3 + 1] = tmpC.g; pc[w * 3 + 2] = tmpC.b;
     }
   }
   if (S.selected) {
@@ -683,6 +685,46 @@ function frameOverview(snap) {
   if (snap) { controls.target.copy(b.c); camera.position.copy(b.c).add(new THREE.Vector3(0.32, 0.26, 1).normalize().multiplyScalar(fitDist(b.r))); controls.update(); }
   else focusCamera(b.c, fitDist(b.r), false);
 }
+/* one agent working: hold it in the main view, still, with a card of facts beside it */
+function followSolo(working) {
+  const id = working.size === 1 ? [...working][0] : null;
+  const n = id && S.byId.get(id);
+  const was = S.solo;
+  S.solo = n ? id : null;
+  if (n && !S.selected && !S.userCam) {
+    const r = shellRadius({ sz: { x: n.sz.t } }, 1);
+    focusCamera(new THREE.Vector3(n.px.t, n.py.t - r * 0.35, n.pz.t), Math.max(300, fitDist(r * 1.9)), false);
+  } else if (was && !n && !S.selected && !S.userCam) frameOverview(false);
+  soloCard();
+}
+let cardEl = null;
+function soloCard() {
+  const info = S.solo && S.model && S.model.solo;
+  if (!info) { if (cardEl) cardEl.hidden = true; return; }
+  if (!cardEl) {
+    cardEl = document.createElement("div");
+    cardEl.id = "solo-card";
+    cardEl.style.cssText = "position:fixed;z-index:3;pointer-events:none;box-sizing:border-box;padding:12px 14px;border-radius:12px;" +
+      "background:rgba(12,11,10,.84);border:1px solid rgba(246,173,85,.42);color:#f5f5f7;font:12px/1.45 'Segoe UI Variable Text','Segoe UI',sans-serif;overflow:hidden";
+    document.body.appendChild(cardEl);
+  }
+  const f = freeArea();
+  if (f.w < 220 || f.h < 240) { cardEl.hidden = true; return; }
+  const w = Math.min(430, f.w - 20);
+  cardEl.hidden = false;
+  cardEl.replaceChildren(...info.map((line, i) => {
+    const d = document.createElement("div");
+    d.textContent = line;
+    d.style.cssText = i === 0 ? "font-weight:600;font-size:15px;color:#f6ad55;overflow-wrap:anywhere"
+      : "overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow-wrap:anywhere;color:" + (i === 1 ? "#f5f5f7" : "#a3a3ab");
+    return d;
+  }));
+  cardEl.style.width = w + "px";
+  cardEl.style.left = Math.round(f.x + (f.w - w) / 2) + "px";
+  cardEl.style.top = Math.round(f.y + f.h - cardEl.offsetHeight - 12) + "px";
+}
+addEventListener("resize", () => setTimeout(soloCard, 120));
+
 function applySelection(id, fly) {
   S.selected = id && S.byId.has(id) ? id : null;
   updateHighlight();
@@ -841,10 +883,11 @@ function frame(isRaf, holdLabels) {
   }
   const dt = lastT ? Math.min(0.05, (ts - lastT) / 1000) : 1 / 60;
   lastT = ts;
+  if (S.multi && !REDUCED) S.orbitT = (S.orbitT || 0) + dt;
   let busy = writeScene(t, dt);
   busy = stepCam(dt) || busy;
   // slow drift: orbit the camera around its target when nothing else drives it
-  if (!cam.active && lastMode === "ambient" && !REDUCED && !S.dragging) {
+  if (S.multi && !cam.active && lastMode === "ambient" && !REDUCED && !S.dragging) {
     const ang = dt * 0.0367; // autoRotateSpeed 0.35
     tmpV.copy(camera.position).sub(controls.target).applyAxisAngle(THREE.Object3D.DEFAULT_UP, ang);
     camera.position.copy(controls.target).add(tmpV);
@@ -948,8 +991,8 @@ document.addEventListener("visibilitychange", () => {
   if (S.dirty && renders > 0) renderOnce(true); // first show keeps the boot animation instead of snapping
   kick(renders ? 600 : 3200);
 });
-canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; stopLoop(); }, false);
-canvas.addEventListener("webglcontextrestored", () => { lost = false; bakeSky(); applySize(); renderOnce(true); kick(600); }, false);
+// A GPU reset (low commit memory) left a white scene: reload the page, view kept, whether or not Chromium restores the context.
+canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); lost = true; stopLoop(); setTimeout(() => window.__cbReload && window.__cbReload(), 3000); }, false);
 let resizeRaf = 0, refitT = 0;
 addEventListener("resize", () => {
   applySize();

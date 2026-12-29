@@ -74,7 +74,7 @@ _TEST_BAD = [re.compile(p, re.I) for p in (r"\bFAILED \((?:failures|errors)=\d+"
                                            r"Traceback \(most recent call last\)", r"\bBUILD FAILED\b", r"\berror: ")]
 _COMMIT = re.compile(r"\[[\w./-]+(?: \(root-commit\))? [0-9a-f]{7,40}\]")
 _SCREEN = re.compile(r"screenshot|screen ?grab|screencap|zoom|ui_gate|capture", re.I)
-_DEVICE = re.compile(r"\badb\b|\bssh\b|\bscp\b", re.I)
+_DEVICE = re.compile(r"\badb\b|\bssh\b|Invoke-Mini|\bscp\b", re.I)
 _TESTCMD = re.compile(r"unittest|pytest|gradle\w* test|npm (?:run )?test|ctest|cargo test|go test|selftest|acceptance|_gate\b|gate\.py|check", re.I)
 _HANDED = re.compile(r"(?:^|\n)\s*(?:run this|please run|you(?:'ll)? need to|click (?:on )?|open .{0,30} and click|paste (?:this|the)|"
                      r"go to .{0,30}(?:settings|menu)|type the following)", re.I)

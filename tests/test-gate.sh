@@ -104,7 +104,18 @@ for installer in install.sh install.ps1; do
   [[ -f "$ROOT/$installer" ]] || fail "$installer is missing"
   grep -Fq 'templates/gate.sh' "$ROOT/$installer" || fail "$installer does not install gate.sh"
   grep -Fq 'templates/CHECKLIST.md' "$ROOT/$installer" || fail "$installer does not install CHECKLIST.md"
+  grep -Fq 'skills/consequences/SKILL.md' "$ROOT/$installer" || fail "$installer does not install the umbrella consequences skill"
 done
+
+# The umbrella skill is valid Markdown with the sections an agent needs on first use.
+UMBRELLA="$ROOT/skills/consequences/SKILL.md"
+[[ -f "$UMBRELLA" ]] || fail 'skills/consequences/SKILL.md is missing'
+UMBRELLA_VERSION=$(sed -n 's/^version: *//p' "$UMBRELLA" | head -n 1)
+[[ "$UMBRELLA_VERSION" == "$CHANGELOG_VERSION" ]] || fail "umbrella skill version mismatch: $UMBRELLA_VERSION vs $CHANGELOG_VERSION"
+for needle in 'name: consequences' '## Activation rules' '## Inputs and outputs' '## Edge cases' '## Yap integration' '## Guardrails'; do
+  grep -Fq "$needle" "$UMBRELLA" || fail "umbrella skill is missing: $needle"
+done
+pass 'umbrella consequences skill is valid and versioned with the release'
 grep -Fq 'all checklist boxes to be checked' "$ROOT/templates/CHECKLIST.md" || fail 'checklist template does not explain completion gating'
 pass 'both installers deploy the gate runner and checklist'
 
@@ -127,6 +138,7 @@ done
 [[ -n "$out" && -n "$url" ]]
 case "$url" in
   */skills/ship-gate/SKILL.md) source_file="$FIXTURE_ROOT/skills/ship-gate/SKILL.md" ;;
+  */skills/consequences/SKILL.md) source_file="$FIXTURE_ROOT/skills/consequences/SKILL.md" ;;
   */templates/gate.sh) source_file="$FIXTURE_ROOT/templates/gate.sh" ;;
   */templates/CHECKLIST.md) source_file="$FIXTURE_ROOT/templates/CHECKLIST.md" ;;
   *) printf 'unexpected installer URL: %s\n' "$url" >&2; exit 2 ;;
@@ -136,10 +148,11 @@ CURL_MOCK_EOF
 chmod +x "$MOCK_BIN/curl"
 FIXTURE_ROOT="$ROOT" PATH="$MOCK_BIN:$PATH" bash "$ROOT/install.sh" "$INSTALL_DEST" >/dev/null
 cmp -s "$ROOT/skills/ship-gate/SKILL.md" "$INSTALL_DEST/SKILL.md" || fail 'Bash installer copied the wrong skill file'
+cmp -s "$ROOT/skills/consequences/SKILL.md" "$TMP/consequences/SKILL.md" || fail 'Bash installer copied the wrong umbrella skill file'
 cmp -s "$ROOT/templates/gate.sh" "$INSTALL_DEST/templates/gate.sh" || fail 'Bash installer copied the wrong gate runner'
 cmp -s "$ROOT/templates/CHECKLIST.md" "$INSTALL_DEST/templates/CHECKLIST.md" || fail 'Bash installer copied the wrong checklist'
 [[ -x "$INSTALL_DEST/templates/gate.sh" ]] || fail 'Bash installer did not preserve executable permissions'
-pass 'Bash installer deploys all three files to a path containing spaces (offline fixture)'
+pass 'Bash installer deploys the ship gate and umbrella skill to a path containing spaces (offline fixture)'
 
 # CI must run both linting and regression tests on pushes and pull requests.
 CI_WORKFLOW="$ROOT/.github/workflows/ci.yml"

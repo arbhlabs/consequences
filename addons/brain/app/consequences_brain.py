@@ -26,7 +26,7 @@ import hashlib
 import threading
 import datetime
 
-VERSION = "1.8.1"
+VERSION = "1.9.0"
 APP_DIR = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
 RES_DIR = getattr(sys, "_MEIPASS", APP_DIR)          # bundled resources (ui/, icon) in the packaged app
 _APPDATA = os.environ.get("APPDATA") or os.path.join(os.path.expanduser("~"), ".config")
@@ -95,9 +95,50 @@ AGENT_PATTERNS = [
 ] + [(r.get("name"), r.get("match") or re.escape(r.get("name", ""))) for r in CFG.get("runners", [])
      if isinstance(r, dict) and r.get("name")] + [(r, re.escape(r)) for r in CFG.get("runners", []) if isinstance(r, str)]
 AGENT_RX = [(n, re.compile(p, re.I)) for n, p in AGENT_PATTERNS]
-# a model family followed by its version is its own runner: "Opus 4.8" and "Opus 5.5" are separate rows
+# a model family followed by its version is its own runner ("Opus 4.8", "claude-opus-5-5" -> "Opus 5.5")
 MODEL_FAMILIES = {"Opus", "Sonnet", "Haiku", "Fable", "GPT", "Gemini", "DeepSeek", "Grok", "Llama", "Qwen", "Mistral", "Kimi"}
 MODEL_VERSION = re.compile(r"^[\s-]+v?(\d+(?:[.-]\d{1,2})?)(?!\w)")
+# optional config "bare_model_versions", e.g. {"Opus": "5.5"}: a bare family name then gets that version
+BARE_IS_CURRENT = {str(k): str(v) for k, v in (CFG.get("bare_model_versions") or {}).items()}
+# program names are used only when no model or named agent is in the runner text ("Opus 5.5 (Claude Code, x)" is Opus)
+PROGRAM_FALLBACK = [("Claude Code", re.compile(r"claude[ -]code", re.I)), ("OpenCode", re.compile(r"open ?code", re.I)),
+                    ("Unidentified Claude", re.compile(r"^\s*claude\s*$", re.I))]   # a bare "claude": nobody knows which one
+
+# Program families for the leaderboard: every runner sits under the program that ran it.
+# Runner names inside a family are matched by exact name or "<name> <version>" (Astra 6.2 -> Astra).
+FAMILY_MEMBERS = {
+    "Claude Code": ("Opus", "Sonnet", "Haiku", "Fable", "Claude Code"),
+    "Codex": ("Astra", "Sol", "Luna", "Terra", "Codex"),
+    "OpenCode": ("OpenCode", "Big Pickle"),
+    "Unidentified": ("Unidentified Claude",),
+}
+FAMILY_ORDER = ("Claude Code", "Codex", "OpenCode", "Unidentified", "Other", "Unattributed")
+
+
+def family_of(agent):
+    """Which program ran this runner. Unknown names are 'Other'; UNATTRIBUTED is 'Unattributed'."""
+    a = (agent or "").strip()
+    if not a or a == "UNATTRIBUTED":
+        return "Unattributed"
+    for fam, members in FAMILY_MEMBERS.items():
+        for m in members:
+            if a.lower() == m.lower() or a.lower().startswith(m.lower() + " "):
+                return fam
+    return "Other"
+
+
+def label_of(agent):
+    """Leaderboard label: 'Claude Code · Sonnet', 'Codex · Astra 6.2'; runners with no program stay bare."""
+    fam = family_of(agent)
+    if fam in ("Other", "Unattributed", "Unidentified"):
+        return agent           # "Unidentified Claude" already says what it is
+    if agent in FAMILY_MEMBERS.get(fam, ()) and agent == fam:
+        return "%s · unnamed model" % fam   # a bare program name, e.g. "Claude Code" with no model
+    return "%s · %s" % (fam, agent)
+CODEX_MODEL = re.compile(
+    r"\b(?:codex\s*[(\[/: -]*\s*)?(?:gpt-(?P<id_version>\d+(?:\.\d+)*)-"
+    r"(?P<id_family>astra|sol|luna|terra)|(?P<family>astra|soul|sol|luna|terra)"
+    r"\s+v?(?P<version>\d+(?:\.\d+)*))\b", re.I)
 
 
 def canon_agent(s, strict_unknown=False):
@@ -108,16 +149,26 @@ def canon_agent(s, strict_unknown=False):
     if re.match(r"unattributed", s, re.I):
         return "UNATTRIBUTED"
     best = None
+    model = CODEX_MODEL.search(s)
+    if model:
+        family = (model["id_family"] or model["family"]).lower()
+        name = "Sol" if family == "soul" else family.capitalize()
+        best = (model.start(), name + " " + (model["id_version"] or model["version"]))
     for name, rx in AGENT_RX:
         m = rx.search(s)
         if m and (best is None or m.start() < best[0]):
             label = name
             v = MODEL_VERSION.match(s[m.end():]) if name in MODEL_FAMILIES else None
-            if v:
+            if v:   # "Opus 4.8" and "Opus 5.5" are separate runners on the leaderboard
                 label = "%s %s" % (name, v.group(1).replace("-", "."))
+            elif name in BARE_IS_CURRENT:   # a bare family name gets the version set in config "bare_model_versions"
+                label = "%s %s" % (name, BARE_IS_CURRENT[name])
             best = (m.start(), label)
     if best:
         return best[1]
+    for name, rx in PROGRAM_FALLBACK:
+        if rx.search(s):
+            return name
     if strict_unknown:
         return None
     clean = re.sub(r"\(.*?\)", "", s).strip(" -/")[:24] or "UNATTRIBUTED"
@@ -339,6 +390,85 @@ def tie_rows(rows, rstate):
     return rows
 
 
+LAST_VERDICTS = {}   # "where/file" -> the referee's last verdict on that open ask (kept on the ask when it closes)
+DECISION_WINDOW = 24 * 3600
+
+
+def slim_verdict(v):
+    if not isinstance(v, dict):
+        return None
+    try:
+        return {"points": int(round(float(v.get("points") or 0))), "verdict": str(v.get("verdict") or ""),
+                "why": str(v.get("why") or "")[:240]}
+    except (TypeError, ValueError):
+        return None
+
+
+def keep_verdict(folder, name, verdict):
+    """Store the referee's verdict on a closed ask, so the window can show what the referee said next to the outcome."""
+    v = slim_verdict(verdict)
+    if not v:
+        return
+    try:
+        path = os.path.join(folder, os.path.basename(name))
+        rec = cb_activity._load(path)
+        if rec is not None and not rec.get("referee"):
+            rec["referee"] = v
+            cb_activity._atomic(path, rec)
+    except (OSError, ValueError):
+        pass
+
+
+def recent_decisions(now=None, limit=20):
+    """Asks closed in the last 24 h (awarded in chat, awarded or dismissed in the window), newest first, with what
+    the referee had said. Read-only: the resolved ask files the window already keeps for a day."""
+    now = time.time() if now is None else now
+    out = []
+    for where, folder in ACTIVITY_DIRS.items():
+        try:
+            entries = [e for e in os.scandir(folder) if e.name.startswith("ask--") and e.name.endswith(".json")]
+        except OSError:
+            continue
+        for e in entries:
+            k = cb_activity._load(e.path) or {}
+            if k.get("state") not in ("awarded", "dismissed") or k.get("kind") == "claim":
+                continue
+            try:
+                t = float(k.get("resolved") or 0)
+            except (TypeError, ValueError):
+                continue
+            if not t or now - t > DECISION_WINDOW:
+                continue
+            try:
+                pts = int(float(k.get("points"))) if k.get("state") == "awarded" and k.get("points") not in (None, "None", "") else 0
+            except (TypeError, ValueError):
+                pts = 0
+            try:
+                sug = int(float(k.get("suggested"))) if k.get("suggested") not in (None, "None", "") else None
+            except (TypeError, ValueError):
+                sug = None
+            v = ask_view(k)
+            out.append({"agent": v["agent"], "ts": t, "state": k.get("state"), "points": pts, "suggested": sug,
+                        "via": "chat" if k.get("via") == "ledger" else "window", "project": v.get("project", ""),
+                        "referee": k.get("referee") if isinstance(k.get("referee"), dict) else None,
+                        "id": "%s/%s" % (where, e.name)})
+    try:   # awards the chat hook skipped as a repeat of one it already logged: shown, never lost silently
+        skipped = json.load(open(os.path.join(APP_DIR, "chatpoints-skipped.json"), encoding="utf-8"))
+    except (OSError, ValueError):
+        skipped = []
+    for k in skipped if isinstance(skipped, list) else []:
+        try:
+            t = float(k.get("t") or 0)
+        except (TypeError, ValueError):
+            continue
+        if t and now - t <= DECISION_WINDOW:
+            out.append({"agent": canon_agent(k.get("runner", "")) or "UNATTRIBUTED", "ts": t, "state": "repeat",
+                        "points": sum(int(x) for x in (k.get("pts") or [])), "suggested": None, "via": "chat",
+                        "project": "", "referee": None, "when": str(k.get("when") or ""), "id": "skip/%s" % t})
+    out.sort(key=lambda d: -d["ts"])
+    return out[:limit]
+
+
 def settle_asks(rows, now=None):
     """Close asks the owner already answered in the ledger, e.g. an award given in chat that the agent logged itself.
     Deliberately narrow: the ledger row must be for the same runner, must not be one this window wrote, and must fall
@@ -356,9 +486,10 @@ def settle_asks(rows, now=None):
                 continue
             open_asks.setdefault(canon_agent(k.get("agent", "")), []).append((start, end, folder, k["file"], str(k.get("session") or "")))
     closed = 0
+    gate = None
     for r in rows:
         t = r["t"] if r.get("t") is not None else _row_time(r["ts"])
-        if t is None or now - t > cb_activity.ASK_TTL or re.search(r"awarded in the Consequences Brain|\(Consequences Brain\)", r["event"]) \
+        if t is None or now - t > cb_activity.ASK_TTL or "[referee" in r["event"] or re.search(r"awarded in the Consequences Brain|\(Consequences Brain\)", r["event"]) \
                 or cb_gate.GATE_MARK.search(r["event"]):   # a gate award never closes (or doubles) the owner's open ask
             continue
         fit = [a for a in open_asks.get(r["agent"], []) if a[0] - 90 <= t + 59 and t <= a[1] + 120]
@@ -366,8 +497,18 @@ def settle_asks(rows, now=None):
             fit = [a for a in fit if a[4] and (a[4].startswith(r["session"]) or r["session"].startswith(a[4]))]
         if len(fit) == 1:
             try:
+                verdict = None
+                try:
+                    if gate is None:
+                        gate = gate_decisions()
+                    ask_rec = cb_activity._load(os.path.join(fit[0][2], fit[0][3])) or {}
+                    verdict = referee_verdict(ask_rec, [x for x in rows if x is not r], gate, now)
+                except Exception:
+                    verdict = None
                 rec = cb_activity.resolve_ask(fit[0][2], fit[0][3], "awarded", r["pts"])
                 rec["via"] = "ledger"
+                if slim_verdict(verdict):
+                    rec["referee"] = slim_verdict(verdict)
                 cb_activity._atomic(os.path.join(fit[0][2], fit[0][3]), rec)
                 open_asks[r["agent"]].remove(fit[0])
                 closed += 1
@@ -620,7 +761,7 @@ def referee_view(st):
             "notes": [n.get("text", "") for n in (lr.get("notes") or [])][-3:], "last": lr.get("last", ""),
             "heard": hr.get("logged") or [], "needs_you": hr.get("needs_you") or [], "gaps": hr.get("history_gaps", 0),
             "delegation": st.get("delegation") or [], "integrity": st.get("integrity") or {}, "clock": st.get("clock") or {},
-            "auto": st.get("auto") or {}, "never_auto": st.get("never_auto") or []}
+            "auto": st.get("auto") or {}, "grok": st.get("grok") or {}, "never_auto": st.get("never_auto") or [], "response": st.get("response") or {}}
 
 
 def build_graph():
@@ -703,17 +844,20 @@ def build_graph():
                 sug = None
             else:
                 note = "%s (%s) suggests" % (canon_agent(by), by_rank)
+        verdict = None if peer else referee_verdict(k, all_rows, ref_gate, ref_now, ref_ev.get("%s/%s" % (where, k.get("file"))), ref_peers)
+        if verdict:
+            LAST_VERDICTS["%s/%s" % (where, k.get("file"))] = verdict
         asks.append({**ask_view(k), "ts": k.get("ts", 0), "turns": k.get("turns", 1),
                      "suggested": sug, "why": k.get("why", "") if sug is not None else "", "by": by if peer else "",
                      "quiet": bool(k.get("quiet")) and not peer,
-                     "referee": None if peer else referee_verdict(k, all_rows, ref_gate, ref_now, ref_ev.get("%s/%s" % (where, k.get("file"))), ref_peers),
+                     "referee": verdict,
                      "note": note, "dir": where, "file": k.get("file")})
     asks.sort(key=lambda k: -float(k["ts"] or 0))
     for b in (cb_sample.activity() if DEMO["on"] else [x for f in ACTIVITY_DIRS.values() for x in cb_activity.read(f)]):  # noqa: E501 (several sessions per runner are counted in the UI)
         a = canon_agent(b.get("agent", "")) or "UNATTRIBUTED"
         v = ask_view(b)
         activity.append({"agent": a, "raw": b.get("agent", ""), "task": (v["project"] + (": " if v["project"] and v["task"] else "") + v["task"]),
-                         "ts": b.get("ts", 0),
+                         "ts": b.get("ts", 0), "started": b.get("started") or 0, "seen": b.get("last_event") or b.get("ts", 0),
                          "expires": b.get("expires", 0), "active": bool(b.get("active"))})
         if b.get("active"):
             agents.add(a)
@@ -728,8 +872,9 @@ def build_graph():
         if is_pool(a):
             continue
         t = totals.get(a, 0)
-        add({"id": "a:" + a, "type": "agent", "label": a, "ts": "", "val": t,
-             "text": "Agent / model: %s\nScore: %+d over %d event(s)\nStanding: %s" % (a, t, counts.get(a, 0), ladder(t)),
+        add({"id": "a:" + a, "type": "agent", "label": label_of(a), "ts": "", "val": t, "family": family_of(a),
+             "text": "Agent / model: %s\nProgram: %s\nScore: %+d over %d event(s)\nStanding: %s" % (
+                 label_of(a), family_of(a), t, counts.get(a, 0), ladder(t)),
              "path": SCOREBOARD, "standing": ladder(t), "lessons": lessons_for(a, lesson_text), "stale": stale.get(a, "")})
         link("hub", "a:" + a, "hub", 0.45, 150)
 
@@ -853,7 +998,7 @@ def build_graph():
     splits = sorted({(a, b) for g in shared.values() for a in g for b in g if a < b})
     return {"nodes": nodes, "links": links, "totals": totals, "event_total": len(all_rows),
             "agent_counts": counts, "splits": [["a:" + a, "a:" + b] for a, b in splits],
-            "activity": activity, "asks": asks, "now": time.time(), "gate": _gate_view(), "referee": referee_view(rstate),
+            "activity": activity, "asks": asks, "decisions": [] if DEMO["on"] else recent_decisions(), "now": time.time(), "gate": _gate_view(), "referee": referee_view(rstate),
             "pools": pools, "experience": experience(rows), "net": sum(v for k, v in totals.items() if k != "ALL agents"), "brand": BRAND,
             "ledger_name": "sample data" if DEMO["on"] else os.path.basename(SCOREBOARD), "sample": DEMO["on"], "app_version": VERSION,
             "setup": {"empty": not all_rows and not asks and not activity, "ledger": SCOREBOARD, "cli": cli_prefix()},
@@ -928,7 +1073,7 @@ STATE = State()
 UI_DIR = os.environ.get("CB_UI_DIR") or os.path.join(APP_DIR, "ui")          # tests point these at temp copies
 CODE_FILES = os.environ["CB_CODE_FILES"].split(os.pathsep) if os.environ.get("CB_CODE_FILES") else [
     os.path.join(APP_DIR, "consequences_brain.py"), os.path.join(APP_DIR, "cb_activity.py"), os.path.join(APP_DIR, "cb_gate.py"),
-    os.path.join(APP_DIR, "cb_referee.py"), os.path.join(APP_DIR, "cb_refwork.py"), os.path.join(APP_DIR, "cb_learn.py"),
+    os.path.join(APP_DIR, "cb_referee.py"), os.path.join(APP_DIR, "cb_refwork.py"), os.path.join(APP_DIR, "cb_learn.py"), os.path.join(APP_DIR, "cb_turns.py"), os.path.join(APP_DIR, "cb_codexpoints.py"),
     os.path.join(APP_DIR, "cb_evidence.py")]
 STATE_FILE = os.path.join(os.path.dirname(cb_activity.activity_dir()), "window.json")
 
@@ -1327,7 +1472,7 @@ class Api:
 
     def referee_revert(self, row_id):
         """One-click undo of an automatic [referee] row: appends an equal and opposite row (append-only ledger)."""
-        row = next((r for r in read_ledger() if r.get("id") == row_id and cb_refwork.AUTO_MARK in (r.get("event") or "")), None)
+        row = next((r for r in read_ledger() if r.get("id") == row_id and (cb_refwork.AUTO_MARK in (r.get("event") or "") or "Referee (auto):" in (r.get("event") or ""))), None)
         if not row or any(cb_refwork.REVERT_MARK + " " + row_id in (r.get("event") or "") for r in read_ledger()):
             return {"ok": False, "error": "not an automatic referee row, or already reverted"}
         append_ledger([cb_refwork.revert_entry(row)])
@@ -1375,6 +1520,7 @@ class Api:
                 entries = [(runner, pts, "%s%s (awarded in the Consequences Brain)" % (task, " (%d turns)" % turns if turns > 1 else ""), "")]
             bak, lines = append_ledger(entries)   # one write path for every award: backup first, both ledger formats
             cb_activity.resolve_ask(folder, os.path.basename(name), "awarded", pts)
+            keep_verdict(folder, name, LAST_VERDICTS.get("%s/%s" % (where, os.path.basename(name))))
             STATE.refresh(force=True)
             return {"ok": True, "row": "\n".join(lines), "backup": bak}
         except Exception as e:
@@ -1410,6 +1556,7 @@ class Api:
                 STATE.refresh(force=True)
                 return {"ok": True}
             cb_activity.resolve_ask(ACTIVITY_DIRS[where], os.path.basename(name or ""), "dismissed")
+            keep_verdict(ACTIVITY_DIRS[where], name or "", LAST_VERDICTS.get("%s/%s" % (where, os.path.basename(name or ""))))
             STATE.refresh(force=True)
             return {"ok": True}
         except Exception as e:
@@ -1637,6 +1784,10 @@ def main():
     mimetypes.add_type("text/javascript", ".js")
     harden_http_server()  # the 3D scene is an ES module: never let the registry say text/plain
     import webview
+    # after a GPU reset Chromium refuses WebGL to the page until restart; never block it (2026-11-29 white 3D view)
+    flags = "--disable-domain-blocking-for-3d-apis --disable-gpu-process-crash-limit"
+    if flags not in os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", ""):
+        os.environ["WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS"] = (os.environ.get("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "") + " " + flags).strip()
     hidden = os.environ.get("CB_HIDDEN") == "1"
     STATE.refresh(force=True)
     geo = load_window_state()
@@ -1740,6 +1891,10 @@ def main():
                 SESSIONS = cb_sessions.ClaudeSessions(out=ACTIVITY_DIR)
                 SESSIONS.start()
                 start_referee_worker()   # same guard: tests set CB_NO_SESSIONS and never get a worker
+                import cb_codex
+                cb_codex.start()          # Codex sessions show as working, with their own model name
+                import cb_codexpoints
+                cb_codexpoints.start(sys.modules[__name__])   # points typed in a Codex chat land within seconds
         push(STATE.version)  # safety net if the page's own first load missed
         sel = os.environ.get("CB_DEMO_SELECT")
         if sel:

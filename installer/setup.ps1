@@ -9,7 +9,7 @@ param(
     [string]$ObsidianVault = '', [string]$Root = '', [string]$Payload = $PSScriptRoot
 )
 $ErrorActionPreference = 'Stop'
-$Version = '1.8.1'
+$Version = '1.9.0'
 
 # Where things go. -Root redirects everything (used by the automated test; nothing touches the real profile then).
 if ($Root) {
@@ -67,6 +67,12 @@ function Install-Consequences([bool]$Skill, [bool]$Points, [bool]$Brain, [bool]$
             New-Item -ItemType Directory -Force -Path (Join-Path $d 'templates') | Out-Null
             Copy-Item (Join-Path $src 'skill\ship-gate\*') $d -Recurse -Force
             $done += "skill: $d"
+            if (Test-Path (Join-Path $src 'skill\consequences\SKILL.md')) {
+                $du = Join-Path $SkillsDir 'consequences'
+                New-Item -ItemType Directory -Force -Path $du | Out-Null
+                Copy-Item (Join-Path $src 'skill\consequences\*') $du -Recurse -Force
+                $done += "consequences: $du"
+            }
         }
         if ($Points) {
             & $Progress 'Installing the points add-on...'

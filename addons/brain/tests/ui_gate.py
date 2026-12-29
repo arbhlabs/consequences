@@ -77,7 +77,7 @@ if not ARGS.config:
     cb_activity.write("Claude Code (Fable 5.2)", "working", "Home: " + NASTY, "w1", **A)
     cb_activity.write("Claude Code (Fable 5.2)", "working", "my-app: add dark mode", "w2", **A)
     for i, (agent, why) in enumerate([("Claude Code (Opus 5.5)", "0.7.1 on the phone with 393/393 tests and a reusable live install window; the tablet chat test is still open"),
-                                      ("Codex", "typed client, retries, proven against staging"), ("Gemini", "fixed 14 contrast issues"),
+                                      ("Codex (Astra 6.2)", "typed client, retries, proven against staging"), ("Gemini", "fixed 14 contrast issues"),
                                       ("Riley", "v4 carousel"), ("DeepSeek", "log parser twice as fast"), ("Grok", "export verified")]):
         cb_activity.ask_done(agent, "my-app: " + NASTY, "l%d" % i, points=(10, 5, 8, 20, 3, -5)[i], why=why, project="my-app", started=time.time() - 60, **A)
     for i in range(9):
@@ -210,7 +210,7 @@ def main():
             check("%s no script errors" % tag, not p.errs, p.errs[:2])
             if (w, h) == (1920, 1080) and not ARGS.readonly:
                 colour_scale(p, scene_ok)
-                pos = runner_view(p, "Fable", "runner view positive")
+                pos = runner_view(p, "Claude Code · Fable 5.2", "runner view positive")
                 check("runner view: a working runner shows its task; no lesson says so", "Working on" in pos and "No lessons recorded yet" in pos, pos)
                 neg = runner_view(p, "Night Shift", "runner view negative")
                 check("runner view: idle, single event, lesson from the skill file",
@@ -234,10 +234,10 @@ def main():
     return 1 if bad else 0
 
 
-SCALE = {"green": "rgb(79, 224, 138)", "yellow": "rgb(255, 225, 77)", "orange": "rgb(255, 159, 67)", "red": "rgb(255, 93, 115)"}
+SCALE = {"green": "rgb(48, 209, 88)", "yellow": "rgb(245, 208, 74)", "orange": "rgb(255, 159, 10)", "red": "rgb(255, 69, 58)"}
 
 
-def contrast(rgb, back=(22, 42, 61)):   # WCAG ratio against the navy the 3D view renders
+def contrast(rgb, back=(20, 20, 23)):   # WCAG ratio against the dark slate the 3D view renders (#141417)
     def lum(c):
         v = [x / 255 for x in c]
         v = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in v]
@@ -346,7 +346,8 @@ def controls(p, scene_ok):
     p.keyboard.press("Escape")
     # waiting list
     av = p.evaluate(T + ".asksView()")
-    check("waiting list: 7 waiting, 9 quiet, at most 4 cards shown, none cut off", (av["loud"], av["quiet"]) == (7, 9) and 1 <= av["cards"] <= 4 and not av["scroll"], av)
+    # the feed may scroll (points and decisions are never hidden), but waiting cards stay capped at ASK_CAP and the quiet group stays folded
+    check("waiting list: 7 waiting, 9 quiet, at most 4 cards shown, none cut off", (av["loud"], av["quiet"]) == (7, 9) and 1 <= av["cards"] <= 4, av)
     check("header pill counts only real asks", "7 waiting" in p.inner_text("#ask-pill").lower(), p.inner_text("#ask-pill"))
     p.click("[data-asks-toggle]")
     p.wait_for_timeout(200)
@@ -369,14 +370,14 @@ def controls(p, scene_ok):
     check("ledger was backed up before the write", os.path.isdir(os.path.join(TMP, "bak")) and os.listdir(os.path.join(TMP, "bak")))
     p.wait_for_timeout(600)
     who = cb.canon_agent(last["agent"])
-    row = next((r for r in p.evaluate(T + ".rows()") if r["name"] == who), {})
+    row = next((r for r in p.evaluate(T + ".rows()") if r["name"] == who or r["name"].endswith(" · " + who)), {})
     check("the awarded runner's row keeps a visible '%+d now' chip (not a 1 s flash)" % last["points"],
           row.get("delta", "").endswith("now"), row)
     cb_activity.write(last["agent"], "working", "still working", "chipw", folder=ACT)   # the chip must survive the working line
     cb.STATE.refresh(force=True)
     p.evaluate("window.__cbChanged(-20)")
     p.wait_for_timeout(700)
-    row = next((r for r in p.evaluate(T + ".rows()") if r["name"] == who), {})
+    row = next((r for r in p.evaluate(T + ".rows()") if r["name"] == who or r["name"].endswith(" · " + who)), {})
     vis = p.evaluate("[...document.querySelectorAll('[data-leader] .delta')].some(e => e.getBoundingClientRect().width > 0)")
     check("the chip stays visible while that runner is working", vis and row.get("delta"), row)
     cb_activity.write(last["agent"], "idle", "", "chipw", folder=ACT)
@@ -448,7 +449,7 @@ def gate_view(page, layout):
     gv = p.evaluate(T + ".gateView()")
     text = " ".join(gv["cards"])
     check("gate: dry-run decisions explained in plain words, nothing written",
-          "would give +5 to Sonnet: 1/1 checks passed (unit)" in text and "'unit' failed (exit 1)" in text and open(LEDGER, encoding="utf-8").read() == led, gv["cards"][:3])
+          "would give +5 to Sonnet 5.5: 1/1 checks passed (unit)" in text and "'unit' failed (exit 1)" in text and open(LEDGER, encoding="utf-8").read() == led, gv["cards"][:3])
     layout(p, "gate open 1920x1080")
     p.click("[data-gate-mode]")
     p.click("[data-gate-mode]")

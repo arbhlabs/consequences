@@ -23,9 +23,15 @@ import time
 APP_DIR = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, APP_DIR)
 import cb_activity  # noqa: E402
+import cb_codex  # noqa: E402
 import cb_evidence  # noqa: E402
 import cb_learn  # noqa: E402
 import cb_referee  # noqa: E402
+import cb_turns  # noqa: E402
+try:  # optional: the Grok Bot auto-award add-on is not part of the public release
+    import cb_grokpoints  # noqa: E402
+except ImportError:
+    cb_grokpoints = None
 
 # ---- fixed limits: never learned, never loosened by the learner (changing them breaks the seal, which shows)
 AUTO_ROW_CAP = 5            # one automatic row is at most +/-5
@@ -35,7 +41,7 @@ HEAR_MATCH = 45 * 60        # an existing row for the same runner and amount wit
 AUTO_MARK = "[referee]"
 REVERT_MARK = "[referee revert]"
 HEARD_MARK = "[heard]"
-SEALED = ("cb_referee.py", "cb_learn.py", "cb_evidence.py", "cb_refwork.py")
+SEALED = ("cb_referee.py", "cb_learn.py", "cb_evidence.py", "cb_refwork.py", "cb_turns.py", "cb_codex.py")
 _GROUP = re.compile(r"\ball (?:the |my |our )?(?:agents|models|of you|claude)\b|\beveryone\b|\bboth of you\b", re.I)
 _TAKEBACK = re.compile(r"\btake (?:it |that |them )?back\b|\btook back\b|\bswitch that\b|\bmake (?:that|it)\b|\bno,? (?:minus|plus)\b|\binstead\b|\btoo harsh\b|\bi just gave\b", re.I)
 
@@ -106,6 +112,8 @@ def _row_t(r):
 def already_logged(c, pts, rows, canon, row_sessions):
     who = canon(c["runner"])
     for r in rows:
+        if AUTO_MARK in (r.get("event") or ""):   # an automatic row never stands in for the owner's own award
+            continue
         if (canon(r.get("runner") or r.get("agent") or "") != who and r.get("agent") != who) or int(r.get("pts") or 0) != pts:
             continue
         if c["uuid"] and c["uuid"][:8] in (r.get("event") or ""):
@@ -213,6 +221,95 @@ def revert_entry(row):
             "owner reverted the referee's automatic row")
 
 
+# ---------------------------------------------------------------- 5b. proof awards (owner, 2026-12-01: delegate by yourself)
+PROOF_WAIT = 45 * 60          # his own words come first: wait this long after the ask
+PROOF_MAX_AGE = 24 * 3600
+PROOF_TEST, PROOF_SEEN = 3, 2     # passing test or commit / only a device or screen check
+_ABOUT_SCORING = re.compile(r"referee|consequence|scor(?:e|ing|er|eboard)|ledger|points", re.I)
+
+
+def _session_reaction(sessions, session, since):
+    """"points" or "anger" when the owner reacted in that session after `since`, else None."""
+    for sid, turns in sessions.items():
+        if session and sid.startswith(session):
+            for t in turns:
+                if (t.get("start") or 0) > since:
+                    awards = [p for p, k in t.get("owner_pts") or [] if k == "award"]
+                    if any(p < 0 for p in awards) or (t.get("owner_tone") or {}).get("anger"):
+                        return "anger"
+                    if awards:
+                        return "points"
+    return None
+
+
+def proof_rows(asks, rows, canon, never_auto, sessions, since, now):
+    """asks: [(key, ask, counts)]. Small positive awards for finished work that shows proof and drew no reaction from
+    the owner. Never negative, never for a never_auto runner, a peer suggestion, or work about the scoring itself.
+    Returns (ledger entries, {key: points paid}, [reasons left])."""
+    day = time.strftime("%Y-%m-%d", time.localtime(now))
+    used = {}
+    for r in rows:
+        if AUTO_MARK in (r.get("event") or "") and str(r.get("ts", "")).startswith(day):
+            used[r.get("agent")] = used.get(r.get("agent"), 0) + int(r.get("pts") or 0)
+    blocked = {(canon(n) or n).split()[0] for n in never_auto}
+    ledger = " ".join(r.get("event") or "" for r in rows)
+    out, paid, left = [], {}, []
+    for key, k, ev in asks:
+        who, ts = canon(k.get("agent", "")), float(k.get("ts") or 0)
+        if not who or k.get("kind") == "claim" or (k.get("suggested") or 0) <= 0 or ts < since or now - ts > PROOF_MAX_AGE:
+            continue
+        tag = hashlib.sha1(("%s|%s" % (key, k.get("turn"))).encode()).hexdigest()[:8]
+        started = float(k.get("since") or ts)
+
+        def skip(why):
+            left.append({"key": key, "why": why})
+        if k.get("by") not in (None, k.get("agent")):
+            skip("suggested by another agent: asks the owner")
+        elif who.split()[0] in blocked:
+            skip("never auto-scored: it changed the referee")
+        elif _ABOUT_SCORING.search("%s %s" % (k.get("task", ""), k.get("why", ""))):
+            skip("work about the scoring itself: asks the owner")
+        elif now - ts < PROOF_WAIT:
+            skip("waiting for your own reaction first")
+        elif "k:" + tag in ledger:
+            continue
+        elif any(r.get("agent") == who and (r.get("t") or 0) >= started for r in rows):
+            skip("already scored since this work began")
+        elif _session_reaction(sessions, k.get("session"), ts - 60):
+            skip("you reacted in that session: your words count")
+        elif not ev or ev.get("tests_fail"):
+            skip("no clean proof")
+        else:
+            strong = ev.get("tests_pass", 0) + ev.get("commits", 0)
+            seen = ev.get("device_checks", 0) + ev.get("screen_checks", 0)
+            cap = PROOF_TEST if strong else PROOF_SEEN if seen else 0
+            pts = min(int(k["suggested"]), cap, AUTO_DAY_CAP - used.get(who, 0))
+            if pts <= 0:
+                skip("daily cap reached" if cap else "no clean proof")
+                continue
+            used[who] = used.get(who, 0) + pts
+            what = re.sub(r"[|\r\n]", " ", k.get("why") or k.get("task") or "finished work")[:120]
+            out.append((k.get("agent"), pts, "%s k:%s s:%s proof" % (AUTO_MARK, tag, str(k.get("session"))[:8]),
+                        "proof award (%d test/commit, %d device/screen checks): %s" % (strong, seen, what)))
+            paid[key] = pts
+    return out, paid, left
+
+
+def proof_reverts(rows, sessions, now):
+    """The owner got angry or took points in a session after a proof award there: take that award back, once."""
+    ledger = " ".join(r.get("event") or "" for r in rows)
+    out = []
+    for r in rows:
+        m = re.search(r"\[referee\] k:(\w{8}) s:([\w-]{1,8}) proof", r.get("event") or "")
+        t = r.get("t") or 0
+        if not m or r.get("pts", 0) <= 0 or now - t > 12 * 3600 or "%s %s" % (REVERT_MARK, r.get("id")) in ledger:
+            continue
+        if _session_reaction(sessions, m.group(2), t) == "anger":
+            out.append((r.get("runner") or r.get("agent"), -int(r["pts"]), "%s %s" % (REVERT_MARK, r.get("id")),
+                        "you were unhappy in that session after this automatic award"))
+    return out
+
+
 # ---------------------------------------------------------------- 6. integrity
 def seal_now(never_auto):
     h = hashlib.sha256()
@@ -222,7 +319,8 @@ def seal_now(never_auto):
                 h.update(f.read())
         except OSError:
             h.update(b"missing:" + n.encode())
-    h.update(json.dumps({"row": AUTO_ROW_CAP, "day": AUTO_DAY_CAP, "never_auto": sorted(never_auto),
+    h.update(json.dumps({"row": AUTO_ROW_CAP, "day": AUTO_DAY_CAP, "proof": [PROOF_WAIT, PROOF_TEST, PROOF_SEEN], "never_auto": sorted(never_auto),
+                         "response": [cb_turns.SETTLE, cb_turns.UP, cb_turns.UP_SMALL, cb_turns.DOWN_COMPLAINT, cb_turns.DAY_UP, cb_turns.DAY_DOWN],
                          "bar": "n>=15 conf_n>=8 conf_acc>=0.8 conf_fd=0 acc>=base+0.1"}, sort_keys=True).encode())
     return h.hexdigest()
 
@@ -301,7 +399,8 @@ def run_once(cb, now=None, budget_s=90):
         vlog = state.get("verdicts") or {}
         profile, pstatus = store.load()
 
-        asks_out, pending = {}, []
+        asks_out, pending, proofs = {}, [], []
+        scored = []                      # (session, when) of cards he scored himself
         for where, fold in cb.ACTIVITY_DIRS.items():
             for k in cb_activity.read_asks(fold):
                 key = "%s/%s" % (where, k.get("file"))
@@ -311,6 +410,7 @@ def run_once(cb, now=None, budget_s=90):
                     continue
                 turn = cb_evidence.turn_for_ask(sessions, k)
                 ev = cb_evidence.evidence_of(turn)
+                proofs.append((key, k, ev["counts"] if ev else k.get("evidence"), where))   # Codex asks carry counts
                 if not ev:
                     continue
                 lv = cb_learn.predict(profile, ev["features"])
@@ -318,6 +418,15 @@ def run_once(cb, now=None, budget_s=90):
                                  "recommend_ok": recommend_ok(profile)}
                 vlog[key] = {"v": profile.get("version", 0), "p": lv["points"]}
                 pending.append({"key": key, "runner": k.get("agent", ""), "learned": lv, "session": ev["session"]})
+        for fold in cb.ACTIVITY_DIRS.values():       # closed cards are not listed by read_asks
+            try:
+                names = [e.path for e in os.scandir(fold) if e.name.startswith("ask--") and e.name.endswith(".json")]
+            except OSError:
+                continue
+            for p in names:
+                k = _load(p, {})
+                if k.get("state") == "awarded" and k.get("session") and k.get("via") != "ledger":
+                    scored.append((str(k["session"]), float(k.get("resolved") or 0)))
         rolled = cb_learn.live_check(store, outcomes)
         if rolled:
             profile, pstatus = store.load()
@@ -325,12 +434,62 @@ def run_once(cb, now=None, budget_s=90):
         if entries and cfg.get("auto", True) and not getattr(cb, "DEMO", {}).get("on"):
             cb.append_ledger(entries)
         seal = integrity(folder, never_auto, now)
+        per = {"on": False, "written": [], "why": "starts after you accept the rule change once"}
+        psince = state.get("response_since") or 0
+        per_on = cfg.get("per_response", False)
+        since = state.get("proof_since") or 0
+        proof = {"on": False, "written": [], "left": [], "why": "starts after you accept the rule change once"}
+        if seal.get("ok") and cfg.get("proof", False) and not per_on and not getattr(cb, "DEMO", {}).get("on"):
+            since = since or now                                   # no backlog: only work finished from now on
+            fresh = cb.read_ledger()
+            cb_referee.true_times(fresh)
+            made, paid, why = proof_rows([p[:3] for p in proofs], fresh, cb.canon_agent, never_auto, sessions, since, now)
+            made += proof_reverts(fresh, sessions, now)
+            if made:
+                cb.append_ledger(made)
+            for key, k, _ev, where in proofs:
+                if key in paid:
+                    cb_activity.resolve_ask(cb.ACTIVITY_DIRS[where], k["file"], "awarded", paid[key])
+            proof = {"on": True, "written": [list(e) for e in made], "left": why[-20:], "why": ""}
+        if seal.get("ok") and per_on and not getattr(cb, "DEMO", {}).get("on"):
+            psince = psince or now                                 # no backlog: only answers finished from now on
+            every = dict(sessions, **cb_turns.codex_sessions(now))
+            fresh = cb.read_ledger()
+            cb_referee.true_times(fresh)
+            for r in fresh:
+                r["key"] = cb_evidence.row_key(r.get("runner"), r.get("pts"), r.get("event"))
+            made = cb_turns.response_rows(every, fresh, cb.canon_agent, row_sessions, never_auto, psince, now,
+                                          lambda t: cb_codex.label(t["model"]) if t["model"].startswith("gpt") else runner_label(t))
+            made += cb_turns.reverts(fresh, every, now, scored)
+            if made:
+                cb.append_ledger(made)
+            per = {"on": True, "written": [list(e) for e in made], "why": ""}
+        grok = {"on": False, "written": [], "left": [], "why": "starts after you accept the rule change once"}
+        if seal.get("ok") and cb_grokpoints is not None and cfg.get("grok_auto", True) and not getattr(cb, "DEMO", {}).get("on"):
+            try:
+                vault = getattr(cb, "VAULT", "")
+                fresh = cb.read_ledger()
+                cb_referee.true_times(fresh)
+                acts = list(getattr(cb, "ACTIVITY_DIRS", {}).values())
+                watch = []
+                sp = cb_grokpoints.state_path()
+                made_g, new_awarded, why_g = cb_grokpoints.run(
+                    vault, fresh, acts, sp, now=now, canon=cb.canon_agent, watch_dirs=watch)
+                if made_g:
+                    cb.append_ledger(made_g)
+                    cb_grokpoints.save_state(sp, new_awarded)
+                grok = {"on": True, "written": [list(e) for e in made_g],
+                         "left": [{"ts": ev["ts"], "agents": ev.get("agents"), "why": w} for ev, w in why_g[-20:]],
+                         "why": ""}
+            except Exception as e:
+                grok = {"on": True, "written": [], "left": [], "why": "error: %s" % type(e).__name__}
         m = profile.get("metrics") or {}
         out = {"at": now, "pass_secs": round(time.time() - now, 1), "row_sessions": row_sessions, "asks": asks_out,
                "hear": heard, "hear_state": hstate, "verdicts": dict(list(vlog.items())[-400:]),
                "learn": dict(learn, status=pstatus, version=profile.get("version", 0), metrics=m,
                              autonomy_ok=bool(profile.get("autonomy_ok")), notes=store.notes(6), cases_n=len(cases)),
                "delegation": delegation(rows, cb.canon_agent, now), "auto": {"written": [list(e) for e in entries], "left": left[-20:]},
+               "proof": proof, "proof_since": since, "response": per, "response_since": psince, "grok": grok,
                "integrity": seal, "never_auto": never_auto, "clock": cb_referee.clock_check(rows, now)}
         _save(os.path.join(folder, "state.json"), out)
         return out

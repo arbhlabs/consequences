@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.9.0
+
+- **Model versions are separate runners.** "Opus 4.8" and "Opus 5.5" keep separate scores; slug names such as `claude-opus-5-5` and Codex names such as `GPT-6 Codex` are recognised. Leaderboard labels name the program that ran the model: "Claude Code · Sonnet 5.5", "Codex · Luna 6". Optional config `bare_model_versions` maps a bare family name to a version.
+- **Subagents get their own row.** Claude Code Agent-tool subagents appear under the model that ran them, with description, parent session, running/done state and last activity. A subagent never raises a points ask.
+- **Codex sessions are detected automatically** from recent local rollouts. New `cb_codex.py`, `cb_codexpoints.py` and `cb_turns.py` helpers cover detection, chat points and turn counts.
+- **The feed shows every decision.** Referee decisions and chat awards appear beside scored events in time order. The feed scrolls when they do not all fit instead of hiding rows. Waiting cards stay capped at 4, with a "+N older waiting · Show all" line.
+- **Dark slate palette.** The window now uses the dark slate and warm orange HARP scheme, with four-step score colours checked for contrast.
+- **Umbrella `consequences` skill.** `skills/consequences/SKILL.md` combines the ship gate, points, ranks, ladder, Brain and Yap/Obsidian integration, with activation rules, an inputs/outputs contract, edge cases, examples and guardrails. Both skill installers and the Windows setup install it next to `ship-gate`.
+- **Fixed:** narrow-window leaderboard rows stay readable (no mid-word breaks in the working badge), the "+N more runners" line is never clipped, and the UI gate expects model-version runner names.
+- **Tests:** added subagent and live model-label tests; Brain, gate, referee, chat-points and UI checks all pass.
+
 ## 1.8.1
 
 - **The window costs about half as much.** Measured on one PC (975x1040 window, integrated GPU, 30 fps before and after): CPU for the whole process tree 74% -> about 31% of one core, GPU 17% -> 9%. Your numbers depend on window size and graphics hardware.

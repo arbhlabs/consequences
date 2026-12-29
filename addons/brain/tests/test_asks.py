@@ -236,7 +236,7 @@ class SampleMode(AsksBase):
             g = cb.STATE.graph
             self.assertIs(g["sample"], True)
             runners = {n["label"] for n in g["nodes"] if n["type"] == "agent"}
-            self.assertTrue({"Opus", "Gemini", "Grok"} <= runners, runners)
+            self.assertTrue({"Claude Code · Opus 5.5", "Gemini", "Grok"} <= runners, runners)
             self.assertNotIn("Riley", runners)
             self.assertEqual(len(g["asks"]), 1)
             ask = g["asks"][0]
@@ -288,7 +288,7 @@ class Cli(unittest.TestCase):
     def test_version(self):
         out = run_py([self.script, "--version"], self.config(os.path.join(self.tmp, "ledger.jsonl")))
         self.assertEqual(out.returncode, 0, out.stderr[-500:])
-        self.assertEqual(out.stdout.strip(), "1.8.1")
+        self.assertEqual(out.stdout.strip(), "1.9.0")
 
     def test_award_appends_one_jsonl_event(self):
         ledger = os.path.join(self.tmp, "ledger.jsonl")

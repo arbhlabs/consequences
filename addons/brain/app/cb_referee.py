@@ -144,7 +144,7 @@ def judge(ask, rows, gate, now, canon=None, evidence=None, peers=None):
         return None if not s else bool(sess) and (s.startswith(sess) or sess.startswith(s))
 
     mine = [r for r in rows or [] if isinstance(r, dict) and who and key(r.get("agent") or r.get("runner")) == who
-            and tied(r) is not False and not (ambiguous and tied(r) is None)]
+            and "[referee" not in str(r.get("event") or "") and tied(r) is not False and not (ambiguous and tied(r) is None)]
     plus = minus = 0
     for r in mine:
         t, pts = (_num(r["t"]) if "t" in r else row_time(r.get("ts"))), _int(r.get("pts")) or 0

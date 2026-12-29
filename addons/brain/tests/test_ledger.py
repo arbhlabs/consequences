@@ -52,7 +52,7 @@ class Ledger(unittest.TestCase):
         self.assertEqual(g["totals"]["Codex"], -3)
         self.assertEqual(g["totals"]["Riley"], 5)
         runners = sorted(n["label"] for n in g["nodes"] if n["type"] == "agent")
-        self.assertEqual(runners, ["Codex", "Opus 4.6", "Riley"], "the UNATTRIBUTED pool is not a runner")
+        self.assertEqual(runners, ["Claude Code · Opus 4.6", "Codex · unnamed model", "Riley"], "the UNATTRIBUTED pool is not a runner")
         self.assertEqual(g["pools"], {"UNATTRIBUTED": 7})
 
     def test_2_award_appends_an_addon_event(self):

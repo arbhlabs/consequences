@@ -76,7 +76,7 @@ def main():
     cb.DEMO["on"] = True
     cb.STATE.refresh(force=True)
     data = cb.Api().data()
-    data["__first"] = next(n["label"] for n in data["nodes"] if n.get("type") == "agent")
+    data["__first"] = next(n["id"][2:] for n in data["nodes"] if n.get("type") == "agent")   # canonical runner name (node id 'a:<name>')
     data["sample"] = False
     httpd = http.server.ThreadingHTTPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=os.path.join(APP, "ui")))
     threading.Thread(target=httpd.serve_forever, daemon=True).start()

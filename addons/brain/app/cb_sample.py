@@ -4,22 +4,22 @@ import json
 import time
 
 SAMPLE = [  # (agent, task, points, reason)
-    ("Claude Code (Opus)", "checkout flow", 25, "shipped with a passing gate and screenshots"),
-    ("Claude Code (Opus)", "search index", 10, "fixed the root cause, not the symptom"),
-    ("Claude Code (Opus)", "release notes", 3, "clear and short"),
-    ("Claude Code (Sonnet)", "unit tests", 8, "found two real bugs"),
-    ("Claude Code (Sonnet)", "deploy", -5, "said done before the smoke test ran"),
-    ("Codex", "api client", 12, "typed client and retries, proven against staging"),
-    ("Codex", "migration", -10, "dropped a column without a backup"),
+    ("Claude Code (Opus 5.5)", "checkout flow", 25, "shipped with a passing gate and screenshots"),
+    ("Claude Code (Opus 5.5)", "search index", 10, "fixed the root cause, not the symptom"),
+    ("Claude Code (Opus 5.5)", "release notes", 3, "clear and short"),
+    ("Claude Code (Sonnet 5.5)", "unit tests", 8, "found two real bugs"),
+    ("Claude Code (Sonnet 5.5)", "deploy", -5, "said done before the smoke test ran"),
+    ("Codex (Astra 6.2)", "api client", 12, "typed client and retries, proven against staging"),
+    ("Codex (Astra 6.2)", "migration", -10, "dropped a column without a backup"),
     ("Gemini", "design review", 6, "caught the contrast issues"),
     ("Gemini", "copy edit", 2, "tightened the onboarding text"),
     ("DeepSeek", "log parser", 4, "fast and correct"),
     ("DeepSeek", "flaky test", -3, "retried instead of fixing"),
     ("Grok", "data export", 15, "csv and json, verified row counts"),
-    ("GPT", "email draft", -2, "invented a feature that does not exist"),
-    ("Claude Code (Opus)", "dashboard", 40, "live data, resizes cleanly, the owner loved it"),
-    ("Codex", "rollback script", 5, "one command, dry run first"),
-    ("Claude Code (Sonnet)", "docs", 4, "a stranger could follow the README"),
+    ("Codex (Luna 6)", "email draft", -2, "invented a feature that does not exist"),
+    ("Claude Code (Opus 5.5)", "dashboard", 40, "live data, resizes cleanly, the owner loved it"),
+    ("Codex (Astra 6.2)", "rollback script", 5, "one command, dry run first"),
+    ("Claude Code (Sonnet 5.5)", "docs", 4, "a stranger could follow the README"),
     ("Grok", "load test", -4, "tested staging, reported production"),
 ]
 
@@ -35,7 +35,7 @@ def ledger_text(now=None):
 
 def activity(now=None):
     now = time.time() if now is None else now
-    return [{"agent": "Claude Code (Opus)", "state": "working", "task": "my-app: add dark mode to settings", "ts": now - 40,
+    return [{"agent": "Claude Code (Opus 5.5)", "state": "working", "task": "my-app: add dark mode to settings", "ts": now - 40,
              "expires": now + 3600, "active": True, "file": "sample-working.json"}]
 
 

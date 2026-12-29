@@ -23,8 +23,14 @@ PAT = re.compile(
     r"(?:(?P<word>\bplus|\bminus)\s+" + NUM + r"(?:\s*(?:points?|pts?)\b)?"
     r"|(?<![\w.])(?P<sign>[+\-−])\s?" + NUM + r"\s*(?:points?|pts?)?\b)",
     re.I)
+MODEL_NAMED = re.compile(r"\b(opus|sonnet|haiku|fable|gpt|codex|gemini|deepseek|grok|llama|qwen|mistral|kimi)\b|\d\.\d", re.I)
 NAMES = {"claude-opus-5-5": "Opus 5.5", "claude-sonnet-5-5": "Sonnet 5.5", "claude-haiku-5-5": "Haiku 5.5",
          "claude-fable-5-2": "Fable 5.2"}
+
+
+def is_identified(model):
+    """Points count only when the runner is named (a model with a family or version). A bare "Claude Code" is unnamed."""
+    return bool(MODEL_NAMED.search(model or ""))
 
 
 def amounts(text):
@@ -105,7 +111,10 @@ def handle(d):
         seen = []
     if key in seen:
         return None
-    runner = "%s (Claude Code, %s)" % (model_of(d.get("transcript_path") or ""), os.path.basename(d.get("cwd") or "") or "chat")
+    model = model_of(d.get("transcript_path") or "")
+    if not is_identified(model):
+        return "Points not logged: the model that ran this session is unidentified, so the points are not kept. Ask again with the model named."
+    runner = "%s (Claude Code, %s)" % (model, os.path.basename(d.get("cwd") or "") or "chat")
     ledger = ledger_path()
     os.makedirs(os.path.dirname(ledger) or ".", exist_ok=True)
     nl_missing = False

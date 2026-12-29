@@ -22,7 +22,7 @@ Consequences has three parts. Use one, two or all three.
 
 1. **The ship gate.** A skill plus a Bash runner. The agent must pass scripted checks on the real artifact before it may say "done". When a miss still reaches you, the agent owns it in one line, fixes the gate, and adds a checklist line.
 2. **Points.** You score agent work with + and − points. Agents ask for points when they finish, with a suggested amount and a self-check. Points earn rank; misses walk down a consequence ladder.
-3. **The Consequences Brain.** A live desktop window (Windows). It shows who leads, who is working right now, and who is waiting for points. One click awards points. A rules-only referee and an evidence gate can judge and pay small amounts by themselves, within caps you control.
+3. **The Consequences Brain.** A live desktop window (Windows). It shows who leads, who is working right now, and who is waiting for points. One click awards points. A rules-only referee and an evidence gate can judge and pay small amounts by themselves, within caps you control. Start with the umbrella [`consequences`](skills/consequences/SKILL.md) skill if you want all three parts in one place.
 
 Everything runs on your machine. No account, no telemetry, no AI in the scoring.
 
@@ -53,7 +53,7 @@ irm https://raw.githubusercontent.com/arbhlabs/consequences/main/install.ps1 | i
 curl -fsSL https://raw.githubusercontent.com/arbhlabs/consequences/main/install.sh | bash
 ```
 
-The skill installers put the ship gate in `~/.claude/skills/ship-gate/`. The Consequences Brain window is **Windows only** for now (it uses Edge WebView2). On macOS and Linux you get the gate, the points skill and the command-line ledger tools.
+The skill installers put the ship gate in `~/.claude/skills/ship-gate/` and the umbrella [`consequences`](skills/consequences/SKILL.md) skill in `~/.claude/skills/consequences/`. That one skill covers activation rules, the ship gate, points and ranks, edge cases, guardrails and how it fits Yap and an Obsidian Brain. The Consequences Brain window is **Windows only** for now (it uses Edge WebView2). On macOS and Linux you get the gate, the points skill and the command-line ledger tools.
 
 **From source (Windows):**
 
@@ -64,7 +64,7 @@ python addons\brain\app\consequences_brain.py
 
 ## Hook it into your agents
 
-**Claude Code** needs no setup to show up: the Brain reads the session transcripts Claude Code already writes. Add the hooks for instant updates and for points you type in chat. Merge [`addons/brain/hooks/claude-code-hooks.example.json`](addons/brain/hooks/claude-code-hooks.example.json) into `~/.claude/settings.json` and replace `C:\path\to\consequences` with your clone:
+**Claude Code** needs no setup to show up: the Brain reads the session transcripts Claude Code already writes, including Agent-tool subagents (shown under the model that ran them). **Codex** sessions are read from recent local rollouts. Add the hooks for instant updates and for points you type in chat. Merge [`addons/brain/hooks/claude-code-hooks.example.json`](addons/brain/hooks/claude-code-hooks.example.json) into `~/.claude/settings.json` and replace `C:\path\to\consequences` with your clone:
 
 | Hook | Command | What it does |
 |---|---|---|
