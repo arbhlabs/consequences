@@ -115,6 +115,11 @@ UMBRELLA_VERSION=$(sed -n 's/^version: *//p' "$UMBRELLA" | head -n 1)
 for needle in 'name: consequences' '## Activation rules' '## Inputs and outputs' '## Edge cases' '## Yap integration' '## Guardrails'; do
   grep -Fq "$needle" "$UMBRELLA" || fail "umbrella skill is missing: $needle"
 done
+UMBRELLA_README="$ROOT/skills/consequences/README.md"
+[[ -f "$UMBRELLA_README" ]] || fail 'skills/consequences/README.md is missing'
+for needle in '## Inputs' '## Outputs' '## Yap integration' '## Obsidian integration'; do
+  grep -Fq "$needle" "$UMBRELLA_README" || fail "umbrella README is missing: $needle"
+done
 pass 'umbrella consequences skill is valid and versioned with the release'
 grep -Fq 'all checklist boxes to be checked' "$ROOT/templates/CHECKLIST.md" || fail 'checklist template does not explain completion gating'
 pass 'both installers deploy the gate runner and checklist'
@@ -139,6 +144,7 @@ done
 case "$url" in
   */skills/ship-gate/SKILL.md) source_file="$FIXTURE_ROOT/skills/ship-gate/SKILL.md" ;;
   */skills/consequences/SKILL.md) source_file="$FIXTURE_ROOT/skills/consequences/SKILL.md" ;;
+  */skills/consequences/README.md) source_file="$FIXTURE_ROOT/skills/consequences/README.md" ;;
   */templates/gate.sh) source_file="$FIXTURE_ROOT/templates/gate.sh" ;;
   */templates/CHECKLIST.md) source_file="$FIXTURE_ROOT/templates/CHECKLIST.md" ;;
   *) printf 'unexpected installer URL: %s\n' "$url" >&2; exit 2 ;;
@@ -149,6 +155,7 @@ chmod +x "$MOCK_BIN/curl"
 FIXTURE_ROOT="$ROOT" PATH="$MOCK_BIN:$PATH" bash "$ROOT/install.sh" "$INSTALL_DEST" >/dev/null
 cmp -s "$ROOT/skills/ship-gate/SKILL.md" "$INSTALL_DEST/SKILL.md" || fail 'Bash installer copied the wrong skill file'
 cmp -s "$ROOT/skills/consequences/SKILL.md" "$TMP/consequences/SKILL.md" || fail 'Bash installer copied the wrong umbrella skill file'
+cmp -s "$ROOT/skills/consequences/README.md" "$TMP/consequences/README.md" || fail 'Bash installer copied the wrong umbrella skill README'
 cmp -s "$ROOT/templates/gate.sh" "$INSTALL_DEST/templates/gate.sh" || fail 'Bash installer copied the wrong gate runner'
 cmp -s "$ROOT/templates/CHECKLIST.md" "$INSTALL_DEST/templates/CHECKLIST.md" || fail 'Bash installer copied the wrong checklist'
 [[ -x "$INSTALL_DEST/templates/gate.sh" ]] || fail 'Bash installer did not preserve executable permissions'

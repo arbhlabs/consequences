@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.9.1
+
+- Added `skills/consequences/README.md` (inputs, outputs, Yap and Obsidian integration). Both skill installers and the Windows setup now ship it with the umbrella skill.
+- Rebuilt `ConsequencesSetup.exe`; version references updated to 1.9.1.
+
 ## 1.9.0
 
 - **Model versions are separate runners.** "Opus 4.8" and "Opus 5.5" keep separate scores; slug names such as `claude-opus-5-5` and Codex names such as `GPT-6 Codex` are recognised. Leaderboard labels name the program that ran the model: "Claude Code · Sonnet 5.5", "Codex · Luna 6". Optional config `bare_model_versions` maps a bare family name to a version.

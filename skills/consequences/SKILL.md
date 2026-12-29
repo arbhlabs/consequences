@@ -7,7 +7,7 @@ description: >-
   ship gate, the points and consequence ladder, and the Consequences Brain
   ledger. Works alone or inside Yap, Claude Code, Codex, Freebuff, OpenCode
   and any agent that can read Markdown and run Python or Bash.
-version: 1.9.0
+version: 1.9.1
 ---
 # Consequences: prove the work, score the result, keep the lesson
 

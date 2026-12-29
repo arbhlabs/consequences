@@ -37,7 +37,7 @@ python addons/brain/app/consequences_brain.py
 Check what you have:
 
 ```
-python addons/brain/app/consequences_brain.py --version     # prints 1.9.0
+python addons/brain/app/consequences_brain.py --version     # prints 1.9.1
 python addons/brain/app/consequences_brain.py --selftest    # loads your ledger, prints a summary, never opens a window
 ```
 

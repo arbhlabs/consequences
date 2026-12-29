@@ -34,7 +34,7 @@ $pay = Join-Path $work 'payload'
 New-Item -ItemType Directory -Force -Path "$pay\skill\ship-gate\templates", "$pay\skill\consequences", "$pay\skill\consequences-points", "$pay\brain", "$pay\templates\obsidian" | Out-Null
 Copy-Item (Join-Path $repo 'templates\obsidian\Scoreboard.md') "$pay\templates\obsidian\"
 Copy-Item (Join-Path $repo 'skills\ship-gate\SKILL.md') "$pay\skill\ship-gate\"
-Copy-Item (Join-Path $repo 'skills\consequences\SKILL.md') "$pay\skill\consequences\"
+Copy-Item (Join-Path $repo 'skills\consequences\*') "$pay\skill\consequences\" -Recurse
 Copy-Item (Join-Path $repo 'templates\gate.sh'), (Join-Path $repo 'templates\CHECKLIST.md') "$pay\skill\ship-gate\templates\"
 Copy-Item (Join-Path $repo 'addons\points\*') "$pay\skill\consequences-points\" -Recurse
 Copy-Item (Join-Path $work 'dist\ConsequencesBrain') "$pay\brain\" -Recurse

@@ -11,6 +11,7 @@ New-Item -ItemType Directory -Force -Path $temp | Out-Null
 try {
     Invoke-WebRequest -Uri "$baseUrl/skills/ship-gate/SKILL.md" -OutFile (Join-Path $temp 'SKILL.md') -UseBasicParsing
     Invoke-WebRequest -Uri "$baseUrl/skills/consequences/SKILL.md" -OutFile (Join-Path $temp 'CONSEQUENCES.md') -UseBasicParsing
+    Invoke-WebRequest -Uri "$baseUrl/skills/consequences/README.md" -OutFile (Join-Path $temp 'CONSEQUENCES-README.md') -UseBasicParsing
     Invoke-WebRequest -Uri "$baseUrl/templates/gate.sh" -OutFile (Join-Path $temp 'gate.sh') -UseBasicParsing
     Invoke-WebRequest -Uri "$baseUrl/templates/CHECKLIST.md" -OutFile (Join-Path $temp 'CHECKLIST.md') -UseBasicParsing
 
@@ -18,6 +19,7 @@ try {
     New-Item -ItemType Directory -Force -Path $templateDest, $umbrella | Out-Null
     Copy-Item -LiteralPath (Join-Path $temp 'SKILL.md') -Destination (Join-Path $dest 'SKILL.md') -Force
     Copy-Item -LiteralPath (Join-Path $temp 'CONSEQUENCES.md') -Destination (Join-Path $umbrella 'SKILL.md') -Force
+    Copy-Item -LiteralPath (Join-Path $temp 'CONSEQUENCES-README.md') -Destination (Join-Path $umbrella 'README.md') -Force
     Copy-Item -LiteralPath (Join-Path $temp 'gate.sh') -Destination (Join-Path $templateDest 'gate.sh') -Force
     Copy-Item -LiteralPath (Join-Path $temp 'CHECKLIST.md') -Destination (Join-Path $templateDest 'CHECKLIST.md') -Force
 
